@@ -60,13 +60,17 @@ export function stockfishMoveFromUci(state: GameState, uci: string | null): Move
   );
 }
 
-export async function stockfishAnalyzePosition(state: GameState, level = 12): Promise<StockfishAnalysis | null> {
+export async function stockfishAnalyzePosition(
+  state: GameState,
+  level = 12,
+  timeoutMs = 1200
+): Promise<StockfishAnalysis | null> {
   if (state.portals) return null;
 
   const fen = toFEN(state);
   const depth = depthForLevel(level);
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 3500);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const url = `${STOCKFISH_API_URL}?fen=${encodeURIComponent(fen)}&depth=${depth}`;
@@ -94,8 +98,8 @@ export async function stockfishAnalyzePosition(state: GameState, level = 12): Pr
   }
 }
 
-export async function stockfishBestMove(state: GameState, level: number): Promise<Move | null> {
+export async function stockfishBestMove(state: GameState, level: number, timeoutMs = 500): Promise<Move | null> {
   if (state.portals) return null;
-  const analysis = await stockfishAnalyzePosition(state, level);
+  const analysis = await stockfishAnalyzePosition(state, level, timeoutMs);
   return stockfishMoveFromUci(state, analysis?.bestmoveUci ?? null);
 }

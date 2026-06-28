@@ -59,6 +59,8 @@ export function NewGameScreen() {
   };
 
   const start = () => {
+    const timerOptions = { timerSeconds: timer };
+
     updateSetting("timerSeconds", timer);
     updateSetting("portalCreatorDefault", portalCreator);
     updateSetting("portalOpponentDefault", portalOpponentKind);
@@ -70,15 +72,15 @@ export function NewGameScreen() {
 
     if (kind === "two-player") {
       const b = ensureProfile(blackName || "Player 2");
-      newGame({ kind: "two-player" }, { w, b });
+      newGame({ kind: "two-player" }, { w, b }, timerOptions);
     } else if (kind === "bot") {
-      newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` });
+      newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
     } else if (kind === "portal") {
       if (portalOpponentKind === "two-player") {
         const b = ensureProfile(blackName || "Player 2");
-        newGame({ kind: "portal", opponent: "two-player", creator: portalCreator, portalMax }, { w, b });
+        newGame({ kind: "portal", opponent: "two-player", creator: portalCreator, portalMax }, { w, b }, timerOptions);
       } else {
-        newGame({ kind: "portal", opponent: { kind: "bot", level }, creator: portalCreator, portalMax }, { w, b: `Bot Lv ${level}` });
+        newGame({ kind: "portal", opponent: { kind: "bot", level }, creator: portalCreator, portalMax }, { w, b: `Bot Lv ${level}` }, timerOptions);
       }
     } else {
       // Custom Game mode
@@ -89,16 +91,16 @@ export function NewGameScreen() {
         // No custom piece — start as normal bot/two-player with custom layout
         if (customOpponent === "two-player") {
           const b = ensureProfile(blackName || "Player 2");
-          newGame({ kind: "two-player" }, { w, b }, { customGame });
+          newGame({ kind: "two-player" }, { w, b }, { customGame, ...timerOptions });
         } else {
-          newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, { customGame });
+          newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, { customGame, ...timerOptions });
         }
       } else {
         if (customOpponent === "two-player") {
           const b = ensureProfile(blackName || "Player 2");
-          newGame({ kind: "custom", customPiece, opponent: "two-player" }, { w, b }, { customGame });
+          newGame({ kind: "custom", customPiece, opponent: "two-player" }, { w, b }, { customGame, ...timerOptions });
         } else {
-          newGame({ kind: "custom", customPiece, opponent: { kind: "bot", level } }, { w, b: `Bot Lv ${level}` }, { customGame });
+          newGame({ kind: "custom", customPiece, opponent: { kind: "bot", level } }, { w, b: `Bot Lv ${level}` }, { customGame, ...timerOptions });
         }
       }
     }

@@ -56,6 +56,21 @@ function sameMove(a: Move, b: Move): boolean {
   );
 }
 
+function pendingRatedMove(move: Move, moveNumber: number, san: string): CachedRatedMoveEntry {
+  return {
+    grade: 2,
+    label: "Rating",
+    title: "Rating move",
+    emoji: "",
+    sound: null,
+    score: 50,
+    loss: 0,
+    color: move.color,
+    moveNumber,
+    san
+  };
+}
+
 interface PlayerGamePerformance extends GamePerformanceSummary {
   color: Color;
   playerName: string;
@@ -330,20 +345,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const cache = ratedMoveCacheRef.current.slice(0, state.history.length);
     for (let index = 0; index < state.history.length; index++) {
       if (cache[index]) continue;
-      const before = stack[index];
       const after = stack[index + 1];
       const move = after?.history[index];
       if (!move || move.from.file < 0) {
         cache[index] = null;
         continue;
       }
-      const feedback = evaluateMoveFeedback(before, move);
-      cache[index] = {
-        ...feedback,
-        color: move.color,
-        moveNumber: index + 1,
-        san: move.san ?? ""
-      };
+      cache[index] = pendingRatedMove(move, index + 1, move.san ?? "");
     }
     ratedMoveCacheRef.current = cache;
     return cache.flatMap((entry) => {
@@ -480,51 +488,40 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setIsBotThinking(true);
     (async () => {
       try {
-        // Compute the bot move and ensure enough time has elapsed so the
-        // human's own animation has time to play before the board re-renders
-        // with the bot's response. Delay scales with animation-speed setting
-        // so replay/slow modes remain visually readable.
-        const speed = store.settings.animationSpeed;
-        const minThinkMs =
-          speed === "very-slow"
-            ? 950
-            : speed === "slow"
-              ? 600
-              : 400;
-        const t0 = performance.now();
         const hasCustomPieces = Boolean(state.customPiece || (state.customPieces && Object.keys(state.customPieces).length > 0));
         const move = await chooseBotMove(state, lvl, { allowExternal: mode.kind === "bot" && !hasCustomPieces });
-        const elapsed = performance.now() - t0;
-        if (elapsed < minThinkMs) {
-          await new Promise((r) => setTimeout(r, minThinkMs - elapsed));
-        }
         if (cancelled) return;
         if (move) {
-          const feedback = evaluateMoveFeedback(state, move);
           const moveIndex = state.history.length;
           const san = toSAN(state, move);
-          updateRatedMoveCache(moveIndex, {
-            ...feedback,
-            color: move.color,
-            moveNumber: moveIndex + 1,
-            san
-          }, moveIndex + 1);
-          queuedMoveSoundRef.current = feedback.grade === 0 ? "blunder" : null;
+          updateRatedMoveCache(moveIndex, pendingRatedMove(move, moveIndex + 1, san), moveIndex + 1);
           dispatch({ type: "make", move, san });
-          if (!state.portals) {
-            void evaluateMoveFeedbackWithEngine(state, move).then((engineFeedback) => {
-              const liveMove = stateRef.current.history[moveIndex];
-              if (!liveMove || !sameMove(liveMove, move)) return;
-              updateRatedMoveCache(moveIndex, {
-                ...engineFeedback,
-                color: move.color,
-                moveNumber: moveIndex + 1,
-                san
-              }, stateRef.current.history.length);
-            }).catch(() => {
-              // Keep the local evaluator result when Stockfish is unavailable.
-            });
-          }
+          window.setTimeout(() => {
+            if (cancelled) return;
+            const liveMove = stateRef.current.history[moveIndex];
+            if (!liveMove || !sameMove(liveMove, move)) return;
+            const feedback = evaluateMoveFeedback(state, move);
+            updateRatedMoveCache(moveIndex, {
+              ...feedback,
+              color: move.color,
+              moveNumber: moveIndex + 1,
+              san
+            }, stateRef.current.history.length);
+            if (!state.portals) {
+              void evaluateMoveFeedbackWithEngine(state, move).then((engineFeedback) => {
+                const currentMove = stateRef.current.history[moveIndex];
+                if (!currentMove || !sameMove(currentMove, move)) return;
+                updateRatedMoveCache(moveIndex, {
+                  ...engineFeedback,
+                  color: move.color,
+                  moveNumber: moveIndex + 1,
+                  san
+                }, stateRef.current.history.length);
+              }).catch(() => {
+                // Keep the local evaluator result when Stockfish is unavailable.
+              });
+            }
+          }, 0);
         }
       } finally {
         // Always clear the thinking flag so the timer can resume ticking on
@@ -533,7 +530,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [state, mode, result.kind, paused, store.settings.animationSpeed]);
+  }, [state, mode, result.kind, paused]);
 
   // Auto-record result when game ends
   const recordedRef = useRef<number>(-1);
@@ -542,7 +539,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (recordedRef.current === stack.length) return;
     recordedRef.current = stack.length;
     const winner = result.kind === "checkmate" ? result.winner : null;
-    const updated = cloneStore(store);
+    const updated = cloneStore(storeRef.current);
+    const timerSeconds = storeRef.current.settings.timerSeconds;
     const lvl = botLevelOf(mode);
     const summaries = {
       w: isHumanControlledColor(mode, "w") ? summarizeMoveGrades(moveGradesRef.current.w) : null,
@@ -557,7 +555,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           stars: summaries.w.stars,
           score: summaries.w.score,
           moveGrades: moveGradesRef.current.w,
-          timerSeconds: store.settings.timerSeconds
+          timerSeconds
         });
         saveActiveGame(updated, activeProfile.id, null);
         const refreshed = updated.profiles.find((p) => p.id === activeProfile.id) ?? null;
@@ -576,7 +574,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           stars: summaries.w.stars,
           score: summaries.w.score,
           moveGrades: moveGradesRef.current.w,
-          timerSeconds: store.settings.timerSeconds
+          timerSeconds
         });
       }
       if (bProf && summaries.b) {
@@ -584,7 +582,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           stars: summaries.b.stars,
           score: summaries.b.score,
           moveGrades: moveGradesRef.current.b,
-          timerSeconds: store.settings.timerSeconds
+          timerSeconds
         });
       }
       if (summaries.w) nextPerformance.w = toPlayerGamePerformance("w", players.w, summaries.w, wProf?.stats.totalStars ?? null, "human");
@@ -592,23 +590,25 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (activeProfile) saveActiveGame(updated, activeProfile.id, null);
     }
     setStore(updated);
+    storeRef.current = updated;
     setGamePerformance(nextPerformance);
-  }, [result, mode, activeProfile, store, stack.length, players]);
+  }, [result, mode, activeProfile, stack.length, players]);
 
   // Persist active game
   useEffect(() => {
     if (!activeProfile) return;
     if (result.kind !== "ongoing") return;
-    const updated = cloneStore(store);
+    const updated = cloneStore(storeRef.current);
     saveActiveGame(updated, activeProfile.id, {
       state,
       mode: botLevelOf(mode) !== null ? "bot" : "two-player",
       botLevel: botLevelOf(mode) ?? undefined,
       players: { w: players.w, b: players.b },
-      timerSeconds: store.settings.timerSeconds,
+      timerSeconds: storeRef.current.settings.timerSeconds,
       startedAt: Date.now()
     });
     setStore(updated);
+    storeRef.current = updated;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.history.length]);
 
@@ -641,45 +641,51 @@ export function GameProvider({ children }: { children: ReactNode }) {
       move = candidates.find((m) => m.promotion === (promotion ?? "Q")) ?? candidates[0];
     }
     const moveIndex = state.history.length;
-    const feedback = isHumanControlledColor(mode, mover) ? evaluateMoveFeedback(state, move) : null;
     const san = toSAN(state, move);
-    if (feedback) {
-      updateRatedMoveCache(moveIndex, {
-        ...feedback,
-        color: mover,
-        moveNumber: moveIndex + 1,
-        san
-      }, moveIndex + 1);
+    const shouldRateMove = isHumanControlledColor(mode, mover);
+    if (shouldRateMove) {
+      updateRatedMoveCache(moveIndex, pendingRatedMove(move, moveIndex + 1, san), moveIndex + 1);
     }
     dispatch({ type: "make", move, san });
     setSelected(null);
-    if (feedback) {
-      queuedMoveSoundRef.current = feedback.sound;
-      publishMoveFeedback(feedback, mover, moveIndex + 1, mover === "w" ? players.w : players.b);
-      if (!state.portals) {
-        void evaluateMoveFeedbackWithEngine(state, move).then((engineFeedback) => {
-          const liveMove = stateRef.current.history[moveIndex];
-          if (!liveMove || !sameMove(liveMove, move)) return;
-          updateRatedMoveCache(moveIndex, {
-            ...engineFeedback,
-            color: mover,
-            moveNumber: moveIndex + 1,
-            san
-          }, stateRef.current.history.length);
-          setGamePerformance(blankGamePerformance());
-          setMoveFeedback((current) => {
-            if (!current || current.color !== mover || current.moveNumber !== moveIndex + 1) return current;
-            return {
+    if (shouldRateMove) {
+      window.setTimeout(() => {
+        const liveMove = stateRef.current.history[moveIndex];
+        if (!liveMove || !sameMove(liveMove, move)) return;
+        const feedback = evaluateMoveFeedback(state, move);
+        updateRatedMoveCache(moveIndex, {
+          ...feedback,
+          color: mover,
+          moveNumber: moveIndex + 1,
+          san
+        }, stateRef.current.history.length);
+        publishMoveFeedback(feedback, mover, moveIndex + 1, mover === "w" ? players.w : players.b);
+        if (feedback.sound) playSound(feedback.sound, storeRef.current.settings.sound);
+        if (!state.portals) {
+          void evaluateMoveFeedbackWithEngine(state, move).then((engineFeedback) => {
+            const currentMove = stateRef.current.history[moveIndex];
+            if (!currentMove || !sameMove(currentMove, move)) return;
+            updateRatedMoveCache(moveIndex, {
               ...engineFeedback,
               color: mover,
               moveNumber: moveIndex + 1,
-              playerName: mover === "w" ? players.w : players.b
-            };
+              san
+            }, stateRef.current.history.length);
+            setGamePerformance(blankGamePerformance());
+            setMoveFeedback((current) => {
+              if (!current || current.color !== mover || current.moveNumber !== moveIndex + 1) return current;
+              return {
+                ...engineFeedback,
+                color: mover,
+                moveNumber: moveIndex + 1,
+                playerName: mover === "w" ? players.w : players.b
+              };
+            });
+          }).catch(() => {
+            // Keep the local evaluator result when Stockfish is unavailable.
           });
-        }).catch(() => {
-          // Keep the local evaluator result when Stockfish is unavailable.
-        });
-      }
+        }
+      }, 0);
     }
     return true;
   }, [state, paused, mode, players, publishMoveFeedback, updateRatedMoveCache]);
@@ -816,29 +822,33 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const clearMoveFeedback = useCallback(() => setMoveFeedback(null), []);
 
   const setActiveProfile = useCallback((id: string | null) => {
-    const updated = cloneStore(store);
+    const updated = cloneStore(storeRef.current);
     updateSettings(updated, { activeProfileId: id });
     setStore(updated);
-  }, [store]);
+    storeRef.current = updated;
+  }, []);
 
   const addProfile = useCallback((name: string): Profile => {
-    const updated = cloneStore(store);
+    const updated = cloneStore(storeRef.current);
     const p = createProfile(updated, name);
     setStore(updated);
+    storeRef.current = updated;
     return p;
-  }, [store]);
+  }, []);
 
   const removeProfile = useCallback((id: string) => {
-    const updated = cloneStore(store);
+    const updated = cloneStore(storeRef.current);
     deleteProfile(updated, id);
     setStore(updated);
-  }, [store]);
+    storeRef.current = updated;
+  }, []);
 
   const renamePlayer = useCallback((id: string, name: string) => {
-    const updated = cloneStore(store);
+    const updated = cloneStore(storeRef.current);
     renameProfile(updated, id, name);
     setStore(updated);
-  }, [store]);
+    storeRef.current = updated;
+  }, []);
 
   const updateSetting = useCallback(<K extends keyof Settings>(key: K, value: Settings[K]) => {
     const updated = cloneStore(storeRef.current);
@@ -852,19 +862,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const recordPuzzleSolved = useCallback((puzzleId: string) => {
     if (!activeProfile) return;
-    const updated = cloneStore(store);
+    const updated = cloneStore(storeRef.current);
     storeRecordPuzzleSolved(updated, activeProfile.id, puzzleId);
     setStore(updated);
     storeRef.current = updated;
-  }, [store, activeProfile]);
+  }, [activeProfile]);
 
   const recordPuzzleAttempt = useCallback((puzzleId: string) => {
     if (!activeProfile) return;
-    const updated = cloneStore(store);
+    const updated = cloneStore(storeRef.current);
     storeRecordPuzzleAttempt(updated, activeProfile.id, puzzleId);
     setStore(updated);
     storeRef.current = updated;
-  }, [store, activeProfile]);
+  }, [activeProfile]);
 
   const value: GameCtx = {
     store, activeProfile, state, mode, activeCustomGame, players, selected, legalFromSelected, timeLeft, isBotThinking, result,
