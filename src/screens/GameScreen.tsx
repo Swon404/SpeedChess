@@ -18,8 +18,16 @@ function slideDurationMs(speed: "normal" | "slow" | "very-slow", isMobile: boole
   return 250;
 }
 
+function formatCountdown(seconds: number): string {
+  const wholeSeconds = Math.max(0, Math.ceil(seconds));
+  if (wholeSeconds < 60) return `${wholeSeconds}`;
+  const minutes = Math.floor(wholeSeconds / 60);
+  const remainder = wholeSeconds % 60;
+  return `${minutes}:${remainder.toString().padStart(2, "0")}`;
+}
+
 export function GameScreen() {
-  const { mode, state, store, activeCustomGame, paused, togglePause, moveFeedback } = useGame();
+  const { mode, state, store, activeCustomGame, paused, togglePause, moveFeedback, timeLeft, result } = useGame();
   const shouldAutoFlip = mode.kind === "two-player" && store.settings.autoFlip;
   const targetFlipped = shouldAutoFlip && state.turn === "b";
   const [flipped, setFlipped] = useState(targetFlipped);
@@ -86,6 +94,15 @@ export function GameScreen() {
       </div>
       <div className="board-wrap">
         <Board flipped={flipped} />
+        {result.kind === "ongoing" && Number.isFinite(timeLeft) && (
+          <div
+            className={`board-countdown ${timeLeft <= 5 ? "low" : ""}`}
+            role="timer"
+            aria-label={`${Math.max(0, Math.ceil(timeLeft))} seconds remaining`}
+          >
+            {formatCountdown(timeLeft)}
+          </div>
+        )}
         {paused && (
           <button className="pause-overlay" onClick={togglePause} title="Tap to resume">
             <div className="pause-card">

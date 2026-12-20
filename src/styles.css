@@ -878,6 +878,30 @@ section label { display: block; margin: 6px 0; }
   font-size: 1rem;
 }
 
+.custom-timer {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.custom-timer input {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid #334155;
+  color: var(--text);
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 1rem;
+}
+
+.custom-timer input[aria-invalid="true"] {
+  border-color: #ef4444;
+}
+
+.field-error {
+  color: #fca5a5;
+}
+
 .profile-list { list-style: none; padding: 0; }
 .profile-list li {
   background: var(--panel);
@@ -1186,6 +1210,31 @@ section label { display: block; margin: 6px 0; }
   position: relative;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
+}
+.board-countdown {
+  position: absolute;
+  z-index: 30;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 58px;
+  padding: 5px 12px;
+  border: 2px solid rgba(250, 204, 21, 0.9);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #facc15;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+  pointer-events: none;
+}
+.board-countdown.low {
+  border-color: #ef4444;
+  color: #fca5a5;
+  animation: check-pulse 900ms ease-in-out infinite;
 }
 .pause-overlay {
   position: absolute; inset: 0;

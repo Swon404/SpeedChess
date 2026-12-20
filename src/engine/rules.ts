@@ -455,6 +455,7 @@ export function makeMove(state: GameState, move: Move): GameState {
 /** Forfeit the current side's move due to timeout. Side to move flips, no piece moves. */
 export function forfeitMove(state: GameState): GameState {
   const ns = cloneState(state);
+  const checked = inCheck(ns, ns.turn);
   ns.forfeits.push(ns.history.length);
   ns.history.push({
     from: { file: -1, rank: -1 },
@@ -467,6 +468,7 @@ export function forfeitMove(state: GameState): GameState {
   ns.turn = opposite(ns.turn);
   ns.halfmove++;
   ns.enPassant = null;
+  if (checked) ns.timedOutWinner = opposite(state.turn);
   if (!ns.positionKeys) ns.positionKeys = [];
   ns.positionKeys.push(positionKey(ns));
   return ns;
@@ -533,12 +535,14 @@ export function allLegalMoves(state: GameState): Move[] {
 export type GameResult =
   | { kind: "ongoing" }
   | { kind: "checkmate"; winner: Color }
+  | { kind: "timeout"; winner: Color }
   | { kind: "stalemate" }
   | { kind: "fifty-move" }
   | { kind: "threefold" }
   | { kind: "insufficient" };
 
 export function gameResult(state: GameState): GameResult {
+  if (state.timedOutWinner) return { kind: "timeout", winner: state.timedOutWinner };
   const moves = allLegalMoves(state);
   if (moves.length === 0) {
     if (inCheck(state, state.turn)) return { kind: "checkmate", winner: opposite(state.turn) };

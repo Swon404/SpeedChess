@@ -375,7 +375,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (state.history.length > soundedLenRef.current) {
       const lastMove = state.history[state.history.length - 1];
       const isCheck = result.kind === "ongoing" && isInCheckNow(state);
-      if (result.kind === "checkmate") {
+      if (result.kind === "checkmate" || result.kind === "timeout") {
         // win/loss from the active profile's perspective (white) when vs bot
         const playerIsWhite = botLevelOf(mode) !== null;
         const winnerIsPlayer = playerIsWhite && result.winner === "w";
@@ -409,7 +409,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (state.history.length > hapticsLenRef.current) {
       const lastMove = state.history[state.history.length - 1];
       const isCheck = result.kind === "ongoing" && isInCheckNow(state);
-      if (result.kind === "checkmate") {
+      if (result.kind === "checkmate" || result.kind === "timeout") {
         triggerHaptics(true, [60, 40, 90]);
       } else if (result.kind !== "ongoing") {
         triggerHaptics(true, [45, 30, 45]);
@@ -538,7 +538,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (result.kind === "ongoing") return;
     if (recordedRef.current === stack.length) return;
     recordedRef.current = stack.length;
-    const winner = result.kind === "checkmate" ? result.winner : null;
+    const winner =
+      result.kind === "checkmate" || result.kind === "timeout"
+        ? result.winner
+        : null;
     const updated = cloneStore(storeRef.current);
     const timerSeconds = storeRef.current.settings.timerSeconds;
     const lvl = botLevelOf(mode);

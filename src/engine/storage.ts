@@ -338,6 +338,7 @@ export function load(): Store {
     parsed.settings = {
       ...DEFAULT_SETTINGS,
       ...rawSettings,
+      timerSeconds: normalizeTimerSeconds(rawSettings?.timerSeconds) ?? DEFAULT_SETTINGS.timerSeconds,
       pieceSet: normalizePieceSet(rawSettings?.pieceSet),
       portalCreatorDefault: normalizePortalCreator(rawSettings?.portalCreatorDefault),
       portalOpponentDefault: normalizePortalOpponent(rawSettings?.portalOpponentDefault),
@@ -618,6 +619,7 @@ function normalizeGameState(value: unknown): GameState | null {
   if (typeof value.halfmove !== "number" || !Number.isFinite(value.halfmove)) return null;
   if (typeof value.fullmove !== "number" || !Number.isFinite(value.fullmove)) return null;
   if (value.enPassant !== null && !isSquare(value.enPassant)) return null;
+  if (value.timedOutWinner !== undefined && !isColor(value.timedOutWinner)) return null;
   if (value.customPiece !== undefined && !isCustomPieceDef(value.customPiece)) return null;
   if (
     value.customPieces !== undefined

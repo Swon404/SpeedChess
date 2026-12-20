@@ -105,6 +105,22 @@ describe("storage performance history", () => {
     expect(store.profiles[0].stats.performanceHistory).toEqual([]);
   });
 
+  it("loads custom timer values and replaces invalid settings", () => {
+    installStorage(JSON.stringify({
+      profiles: [],
+      settings: { timerSeconds: 45 },
+      savedGames: {}
+    }));
+    expect(load().settings.timerSeconds).toBe(45);
+
+    installStorage(JSON.stringify({
+      profiles: [],
+      settings: { timerSeconds: -5 },
+      savedGames: {}
+    }));
+    expect(load().settings.timerSeconds).toBe(0);
+  });
+
   it("records stars and summarizes overall, weekly, and monthly ratings", () => {
     installStorage();
     const now = Date.UTC(2026, 4, 12);

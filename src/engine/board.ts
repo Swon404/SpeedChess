@@ -85,6 +85,8 @@ export interface GameState {
    * adjacent to any other piece. When false/undefined, no adjacency check.
    */
   portalAdjacencyRule?: boolean;
+  /** Set when the side to move runs out of time while in check. */
+  timedOutWinner?: Color;
   /** Custom Piece mode: shared movement definition for X1 pieces. */
   customPiece?: CustomPieceDef;
   /** Custom Game mode: per-piece definitions keyed by piece id. */
@@ -161,6 +163,7 @@ export function cloneState(s: GameState): GameState {
       : undefined,
     portalCreators: s.portalCreators ? { ...s.portalCreators } : undefined,
     portalAdjacencyRule: s.portalAdjacencyRule,
+    timedOutWinner: s.timedOutWinner,
     customPiece: s.customPiece ? cloneCustomPieceDef(s.customPiece) : undefined,
     customPieces: s.customPieces
       ? Object.fromEntries(

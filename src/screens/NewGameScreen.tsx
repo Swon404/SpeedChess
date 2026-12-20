@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { TimerPicker } from "../components/TimerPicker";
 import type { PieceType } from "../engine/board";
 import { useGame } from "../GameContext";
 import { deleteCustomGame, type SavedCustomGame } from "../engine/storage";
@@ -14,6 +15,7 @@ export function NewGameScreen() {
   const [kind, setKind] = useState<Kind>("bot");
   const [level, setLevel] = useState<number>(1);
   const [timer, setTimer] = useState<number>(store.settings.timerSeconds);
+  const [timerValid, setTimerValid] = useState(true);
   const [whiteName, setWhiteName] = useState<string>(activeProfile?.name ?? "");
   const [blackName, setBlackName] = useState<string>("");
 
@@ -59,6 +61,7 @@ export function NewGameScreen() {
   };
 
   const start = () => {
+    if (!timerValid) return;
     const timerOptions = { timerSeconds: timer };
 
     updateSetting("timerSeconds", timer);
@@ -293,17 +296,15 @@ export function NewGameScreen() {
       {/* Timer */}
       <section>
         <h3>Timer per move</h3>
-        <div className="difficulty">
-          {[0, 10, 30, 60, 120].map((t) => (
-            <button key={t} className={t === timer ? "pill active" : "pill"} onClick={() => setTimer(t)}>
-              {t === 0 ? "Off" : `${t}s`}
-            </button>
-          ))}
-        </div>
+        <TimerPicker
+          value={timer}
+          onChange={setTimer}
+          onValidityChange={setTimerValid}
+        />
         <p className="hint">If time runs out, that move is forfeited and the opponent plays.</p>
       </section>
 
-      <button className="primary" onClick={start}>Start game</button>
+      <button className="primary" onClick={start} disabled={!timerValid}>Start game</button>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
+import { TimerPicker } from "../components/TimerPicker";
 import { useGame } from "../GameContext";
 
 export function SettingsScreen() {
@@ -29,15 +30,10 @@ export function SettingsScreen() {
 
       <section>
         <h3>Timer per move (default)</h3>
-        <div className="difficulty">
-          {[0, 10, 30, 60, 120].map((t) => (
-            <button key={t}
-              className={t === s.timerSeconds ? "pill active" : "pill"}
-              onClick={() => updateSetting("timerSeconds", t)}>
-              {t === 0 ? "Off" : `${t}s`}
-            </button>
-          ))}
-        </div>
+        <TimerPicker
+          value={s.timerSeconds}
+          onChange={(seconds) => updateSetting("timerSeconds", seconds)}
+        />
       </section>
 
       <section>

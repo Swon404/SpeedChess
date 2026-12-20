@@ -19,11 +19,13 @@ export function GameOverModal() {
   let subtitle = "";
   let emoji = "";
 
-  if (result.kind === "checkmate") {
+  if (result.kind === "checkmate" || result.kind === "timeout") {
     const winnerName = result.winner === "w" ? players.w : players.b;
     const loserName = result.winner === "w" ? players.b : players.w;
-    title = `Checkmate!`;
-    subtitle = `${winnerName} wins against ${loserName}.`;
+    title = result.kind === "checkmate" ? "Checkmate!" : "Time's up!";
+    subtitle = result.kind === "checkmate"
+      ? `${winnerName} wins against ${loserName}.`
+      : `${loserName} ran out of time while in check. ${winnerName} wins.`;
     emoji = "🏆";
   } else if (result.kind === "stalemate") {
     title = "Stalemate";

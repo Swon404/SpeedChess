@@ -25,6 +25,8 @@ export function Controls() {
           : `${state.turn === "w" ? "White" : "Black"} to move`
       : result.kind === "checkmate"
       ? `Checkmate — ${result.winner === "w" ? "White" : "Black"} wins`
+      : result.kind === "timeout"
+      ? `Time out in check — ${result.winner === "w" ? "White" : "Black"} wins`
       : result.kind === "stalemate"
       ? "Stalemate"
       : result.kind === "fifty-move"
