@@ -87,6 +87,8 @@ export interface GameState {
   portalAdjacencyRule?: boolean;
   /** Set when the side to move runs out of time while in check. */
   timedOutWinner?: Color;
+  /** Keep the same color moving for single-player speedrun tasks. */
+  singlePlayer?: boolean;
   /** Custom Piece mode: shared movement definition for X1 pieces. */
   customPiece?: CustomPieceDef;
   /** Custom Game mode: per-piece definitions keyed by piece id. */
@@ -164,6 +166,7 @@ export function cloneState(s: GameState): GameState {
     portalCreators: s.portalCreators ? { ...s.portalCreators } : undefined,
     portalAdjacencyRule: s.portalAdjacencyRule,
     timedOutWinner: s.timedOutWinner,
+    singlePlayer: s.singlePlayer,
     customPiece: s.customPiece ? cloneCustomPieceDef(s.customPiece) : undefined,
     customPieces: s.customPieces
       ? Object.fromEntries(

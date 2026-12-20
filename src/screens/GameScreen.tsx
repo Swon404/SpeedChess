@@ -6,6 +6,7 @@ import { Controls } from "../components/Controls";
 import { GameOverModal } from "../components/GameOverModal";
 import { MoveList } from "../components/MoveList";
 import { useGame } from "../GameContext";
+import { pieceTourVisitedSquares } from "../engine/speedrun";
 
 function slideDurationMs(speed: "normal" | "slow" | "very-slow", isMobile: boolean): number {
   if (isMobile) {
@@ -13,9 +14,17 @@ function slideDurationMs(speed: "normal" | "slow" | "very-slow", isMobile: boole
     if (speed === "slow") return 550;
     return 350;
   }
+
   if (speed === "very-slow") return 650;
   if (speed === "slow") return 400;
   return 250;
+}
+
+function formatElapsed(milliseconds: number): string {
+  const centiseconds = Math.floor(milliseconds / 10) % 100;
+  const seconds = Math.floor(milliseconds / 1000) % 60;
+  const minutes = Math.floor(milliseconds / 60000);
+  return `${minutes}:${seconds.toString().padStart(2, "0")}.${centiseconds.toString().padStart(2, "0")}`;
 }
 
 function formatCountdown(seconds: number): string {
@@ -27,7 +36,10 @@ function formatCountdown(seconds: number): string {
 }
 
 export function GameScreen() {
-  const { mode, state, store, activeCustomGame, paused, togglePause, moveFeedback, timeLeft, result } = useGame();
+  const {
+    mode, state, store, activeCustomGame, paused, togglePause,
+    moveFeedback, timeLeft, result, speedrunElapsedMs, speedrunStarted
+  } = useGame();
   const shouldAutoFlip = mode.kind === "two-player" && store.settings.autoFlip;
   const targetFlipped = shouldAutoFlip && state.turn === "b";
   const [flipped, setFlipped] = useState(targetFlipped);
@@ -36,12 +48,18 @@ export function GameScreen() {
     state.customPiece || (state.customPieces && Object.keys(state.customPieces).length > 0)
   );
   const coachLabel =
-    mode.kind === "portal"
+    mode.kind === "speedrun"
+      ? "Speedrun"
+      : mode.kind === "portal"
       ? "Portal coach"
       : mode.kind === "custom" || hasCustomPieces
         ? "Custom coach"
         : "Stockfish coach";
-  const statusDetail = moveFeedback
+  const statusDetail = mode.kind === "speedrun"
+    ? mode.category.kind === "knight-tour" || mode.category.kind === "piece-tour"
+      ? `${pieceTourVisitedSquares(state, mode.category.kind === "piece-tour" ? mode.category.piece : "N").size} / 64 squares visited. ${speedrunStarted ? "Run in progress." : "Make the first move to start the clock."}`
+      : `${speedrunStarted ? "Run in progress." : "Make the first move to start the clock."}`
+    : moveFeedback
     ? `${moveFeedback.playerName}: ${moveFeedback.label} · ${moveFeedback.score}/100`
     : mode.kind === "portal"
       ? "Portal Chess uses the in-house coach for move feedback."
@@ -75,10 +93,19 @@ export function GameScreen() {
     const isMobile =
       typeof window !== "undefined" &&
       window.matchMedia("(max-width: 640px)").matches;
-    const delayMs = slideDurationMs(store.settings.animationSpeed, isMobile) + 40;
+    const delayMs = store.settings.timerSeconds > 0
+      ? 0
+      : slideDurationMs(store.settings.animationSpeed, isMobile) + 40;
     const id = window.setTimeout(() => setFlipped(targetFlipped), delayMs);
     return () => window.clearTimeout(id);
-  }, [shouldAutoFlip, targetFlipped, state.history, state.history.length, store.settings.animationSpeed]);
+  }, [
+    shouldAutoFlip,
+    targetFlipped,
+    state.history,
+    state.history.length,
+    store.settings.animationSpeed,
+    store.settings.timerSeconds
+  ]);
 
   return (
     <div className="screen game">
@@ -87,14 +114,18 @@ export function GameScreen() {
         <Link to="/new" state={activeCustomGame ? { customGame: activeCustomGame } : undefined}>New game</Link>
         <Link to="/settings">⚙ Settings</Link>
       </div>
-      <Clock />
+      {mode.kind !== "speedrun" && <Clock />}
       <div className="game-status-line" role="status" aria-live="polite">
         <strong>{coachLabel}</strong>
         <span>{statusDetail}</span>
       </div>
       <div className="board-wrap">
         <Board flipped={flipped} />
-        {result.kind === "ongoing" && Number.isFinite(timeLeft) && (
+        {mode.kind === "speedrun" ? (
+          <div className="board-countdown speedrun">
+            {speedrunStarted ? formatElapsed(speedrunElapsedMs) : "0:00.00"}
+          </div>
+        ) : result.kind === "ongoing" && Number.isFinite(timeLeft) && (
           <div
             className={`board-countdown ${timeLeft <= 5 ? "low" : ""}`}
             role="timer"

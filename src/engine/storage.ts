@@ -1,7 +1,14 @@
 import type { CustomPieceDef, GameState, PieceType } from "./board";
+import type {
+  RecordedRunMove,
+  SpeedrunCategory,
+  SpeedrunRecord
+} from "./speedrun";
 
 const KEY = "speedchess.v1";
 const ACTIVE_KEY = "speedchess.v1.active";
+const SPEEDRUN_KEY = "speedchess.v1.speedruns";
+const DEFENDER_TYPES = new Set(["N", "B", "R", "Q"]);
 
 export interface SavedCustomPiece {
   id: string;
@@ -620,6 +627,7 @@ function normalizeGameState(value: unknown): GameState | null {
   if (typeof value.fullmove !== "number" || !Number.isFinite(value.fullmove)) return null;
   if (value.enPassant !== null && !isSquare(value.enPassant)) return null;
   if (value.timedOutWinner !== undefined && !isColor(value.timedOutWinner)) return null;
+  if (value.singlePlayer !== undefined && typeof value.singlePlayer !== "boolean") return null;
   if (value.customPiece !== undefined && !isCustomPieceDef(value.customPiece)) return null;
   if (
     value.customPieces !== undefined
@@ -723,6 +731,135 @@ export function saveActiveSession(s: ActiveSession): void {
 
 export function clearActiveSession(): void {
   try { localStorage.removeItem(ACTIVE_KEY); } catch { /* ignore */ }
+}
+
+function normalizeSpeedrunCategory(value: unknown): SpeedrunCategory | null {
+  if (!isRecord(value) || typeof value.kind !== "string") return null;
+  if (value.kind === "checkmate") {
+    if (
+      !Number.isInteger(value.botLevel)
+      || (value.botLevel as number) < 1
+      || (value.botLevel as number) > 20
+    ) return null;
+    return { kind: "checkmate", botLevel: value.botLevel as number };
+  }
+  if (value.kind === "pawn-solo") return { kind: "pawn-solo" };
+  if (value.kind === "pawn-army") {
+    if (
+      typeof value.defender !== "string"
+      || !DEFENDER_TYPES.has(value.defender)
+      || !Number.isInteger(value.quantity)
+      || (value.quantity as number) < 1
+      || (value.quantity as number) > 3
+    ) return null;
+    const botLevel = value.botLevel === undefined
+      ? 5
+      : Number.isInteger(value.botLevel)
+        ? Math.max(1, Math.min(20, value.botLevel as number))
+        : NaN;
+    if (!Number.isInteger(botLevel)) return null;
+    return {
+      kind: "pawn-army",
+      defender: value.defender as "N" | "B" | "R" | "Q",
+      quantity: value.quantity as 1 | 2 | 3,
+      botLevel
+    };
+  }
+  if (value.kind === "knight-tour") return { kind: "knight-tour" };
+  if (
+    value.kind === "piece-tour"
+    && (value.piece === "N" || value.piece === "R" || value.piece === "Q")
+  ) return { kind: "piece-tour", piece: value.piece };
+  return null;
+}
+
+function normalizeRecordedRunMove(value: unknown): RecordedRunMove | null {
+  if (
+    !isRecord(value)
+    || !isMove(value.move)
+    || typeof value.elapsedMs !== "number"
+    || !Number.isFinite(value.elapsedMs)
+    || value.elapsedMs < 0
+  ) return null;
+  return {
+    move: value.move as RecordedRunMove["move"],
+    elapsedMs: value.elapsedMs
+  };
+}
+
+function normalizeSpeedrunRecord(value: unknown): SpeedrunRecord | null {
+  if (!isRecord(value)) return null;
+  const category = normalizeSpeedrunCategory(value.category);
+  const initialState = normalizeGameState(value.initialState);
+  if (
+    !category
+    || !initialState
+    || typeof value.id !== "string"
+    || (value.profileId !== null && typeof value.profileId !== "string")
+    || typeof value.playerName !== "string"
+    || typeof value.elapsedMs !== "number"
+    || !Number.isFinite(value.elapsedMs)
+    || value.elapsedMs < 0
+    || !Number.isInteger(value.moveCount)
+    || (value.moveCount as number) < 0
+    || typeof value.completedAt !== "number"
+    || !Number.isFinite(value.completedAt)
+    || !Array.isArray(value.moves)
+  ) return null;
+  const moves = value.moves.map(normalizeRecordedRunMove);
+  if (moves.some((move) => move === null)) return null;
+  return {
+    id: value.id,
+    profileId: value.profileId,
+    playerName: value.playerName.slice(0, 24),
+    category,
+    elapsedMs: value.elapsedMs,
+    moveCount: value.moveCount as number,
+    completedAt: value.completedAt,
+    initialState,
+    moves: moves as RecordedRunMove[],
+    botSeed: typeof value.botSeed === "number" && Number.isFinite(value.botSeed)
+      ? value.botSeed >>> 0
+      : undefined,
+    boardTheme: value.boardTheme === "wood"
+      || value.boardTheme === "blue"
+      || value.boardTheme === "green"
+      || value.boardTheme === "neon"
+        ? value.boardTheme
+        : "neon",
+    pieceSet: value.pieceSet === "classic"
+      || value.pieceSet === "modern"
+      || value.pieceSet === "neon"
+        ? value.pieceSet
+        : "neon"
+  };
+}
+
+export function loadSpeedrunRecords(): SpeedrunRecord[] {
+  try {
+    const raw = localStorage.getItem(SPEEDRUN_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map(normalizeSpeedrunRecord)
+      .filter((run): run is SpeedrunRecord => run !== null);
+  } catch {
+    return [];
+  }
+}
+
+export function saveSpeedrunRecord(run: SpeedrunRecord): void {
+  const runs = loadSpeedrunRecords();
+  const next = [run, ...runs.filter((existing) => existing.id !== run.id)];
+  try {
+    localStorage.setItem(SPEEDRUN_KEY, JSON.stringify(next.slice(0, 500)));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("speedchess:run-saved", { detail: run }));
+    }
+  } catch (error) {
+    console.error("SpeedChess could not save the completed run.", error);
+  }
 }
 
 // ---------------------------------------------------------------------------

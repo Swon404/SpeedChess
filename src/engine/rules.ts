@@ -445,7 +445,7 @@ export function makeMove(state: GameState, move: Move): GameState {
   else ns.halfmove++;
 
   if (piece.color === "b") ns.fullmove++;
-  ns.turn = opposite(piece.color);
+  ns.turn = ns.singlePlayer ? piece.color : opposite(piece.color);
   ns.history.push(move);
   if (!ns.positionKeys) ns.positionKeys = [];
   ns.positionKeys.push(positionKey(ns));

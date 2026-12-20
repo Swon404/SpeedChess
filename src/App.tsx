@@ -10,6 +10,9 @@ import { LearnScreen } from "./screens/LearnScreen";
 import { PuzzlesScreen } from "./screens/PuzzlesScreen";
 import { PieceDesignerScreen } from "./screens/PieceDesignerScreen";
 import { BoardDesignerScreen } from "./screens/BoardDesignerScreen";
+import { SpeedrunsScreen } from "./screens/SpeedrunsScreen";
+import { TasksScreen } from "./screens/TasksScreen";
+import { ReplayScreen } from "./screens/ReplayScreen";
 
 export default function App() {
   return (
@@ -26,6 +29,9 @@ export default function App() {
           <Route path="/settings" element={<SettingsScreen />} />
           <Route path="/piece-designer" element={<PieceDesignerScreen />} />
           <Route path="/board-designer" element={<BoardDesignerScreen />} />
+          <Route path="/speedruns" element={<SpeedrunsScreen />} />
+          <Route path="/tasks" element={<TasksScreen />} />
+          <Route path="/replay" element={<ReplayScreen />} />
         </Routes>
       </HashRouter>
     </GameProvider>

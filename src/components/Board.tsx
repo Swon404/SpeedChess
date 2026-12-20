@@ -5,6 +5,7 @@ import { playSound } from "../engine/sound";
 import { useGame } from "../GameContext";
 import { customPieceDefFor } from "../engine/board";
 import { Piece } from "./Piece";
+import { pieceTourVisitedSquares } from "../engine/speedrun";
 
 function isLegalTarget(legal: Move[], sq: Square): Move | undefined {
   return legal.find((m) => m.to.file === sq.file && m.to.rank === sq.rank);
@@ -72,6 +73,13 @@ export function Board({ flipped = false }: Props) {
         return;
       }
       if (target.promotion) {
+        if (
+          mode.kind === "speedrun"
+          && (mode.category.kind === "pawn-solo" || mode.category.kind === "pawn-army")
+        ) {
+          tryMove(selected, sq, "Q");
+          return;
+        }
         setPending({ from: selected, to: sq, color: state.turn });
         return;
       }
@@ -110,6 +118,16 @@ export function Board({ flipped = false }: Props) {
     );
     return { w: whiteTargets, b: blackTargets };
   }, [state, showThreats]);
+  const knightTourVisited = useMemo(
+    () => mode.kind === "speedrun"
+      ? mode.category.kind === "knight-tour"
+        ? pieceTourVisitedSquares(state, "N")
+        : mode.category.kind === "piece-tour"
+          ? pieceTourVisitedSquares(state, mode.category.piece)
+          : null
+      : null,
+    [mode, state]
+  );
 
   useLayoutEffect(() => {
     const current = state.history[state.history.length - 1];
@@ -123,7 +141,11 @@ export function Board({ flipped = false }: Props) {
     const isMobile =
       typeof window !== "undefined" &&
       window.matchMedia("(max-width: 640px)").matches;
-    const durationMs = slideDurationMs(animationSpeed, isMobile);
+    const instantMovement =
+      mode.kind === "speedrun" || store.settings.timerSeconds > 0;
+    const durationMs = instantMovement
+      ? 0
+      : slideDurationMs(animationSpeed, isMobile);
 
     if (durationMs <= 0) {
       setIsAnimatingLastMove(false);
@@ -151,7 +173,14 @@ export function Board({ flipped = false }: Props) {
       window.clearTimeout(finishId);
       if (boomId !== undefined) window.clearTimeout(boomId);
     };
-  }, [state.history.length, lastMoveReplayNonce, animationSpeed, store.settings.explodeOnCapture]);
+  }, [
+    state.history.length,
+    lastMoveReplayNonce,
+    animationSpeed,
+    store.settings.explodeOnCapture,
+    store.settings.timerSeconds,
+    mode.kind
+  ]);
 
   return (
     <>
@@ -179,6 +208,7 @@ export function Board({ flipped = false }: Props) {
               const isChecked = checkedKing && checkedKing.file === f && checkedKing.rank === r;
               const isHintFrom = hint && hint.from.file === f && hint.from.rank === r;
               const isHintTo = hint && hint.to.file === f && hint.to.rank === r;
+              const isKnightVisited = knightTourVisited?.has(`${f},${r}`);
               const isPortalW = wPortals.some((p) => p.file === f && p.rank === r);
               const isPortalB = bPortals.some((p) => p.file === f && p.rank === r);
               const isThreatened =
@@ -200,7 +230,8 @@ export function Board({ flipped = false }: Props) {
                 isSlideDestination && isAnimatingLastMove ? "animating-destination" : "",
                 isChecked ? "in-check" : "",
                 isHintFrom ? "hint-from" : "",
-                isHintTo ? "hint-to" : ""
+                isHintTo ? "hint-to" : "",
+                isKnightVisited ? "knight-tour-visited" : ""
               ].filter(Boolean).join(" ");
 
               // Slide animation vars on the destination square of the last move.

@@ -902,6 +902,107 @@ section label { display: block; margin: 6px 0; }
   color: #fca5a5;
 }
 
+.full-width { width: 100%; margin-top: 8px; }
+.challenge-summary {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.challenge-summary span { color: var(--muted); }
+.speedrun-leaderboard {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.speedrun-leaderboard li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+.speedrun-rank { color: var(--accent); font-weight: 800; }
+.speedrun-result { display: grid; min-width: 0; }
+.speedrun-result strong, .speedrun-result small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.speedrun-result small { color: var(--muted); }
+.speedrun-time { font-variant-numeric: tabular-nums; }
+.speedrun-finish-time {
+  color: var(--accent);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.task-card {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid #334155;
+}
+.task-icon { color: var(--accent); font-size: 3rem; }
+.task-best { color: var(--accent); font-weight: 700; }
+.replay-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  max-width: 560px;
+  width: 100%;
+  margin: 12px auto;
+  border: 2px solid #111;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.replay-timer {
+  position: absolute;
+  z-index: 20;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border: 2px solid #38bdf8;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #bae6fd;
+  font-size: 1.2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.replay-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.replay-progress {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0;
+  color: var(--muted);
+}
+.replay-progress input { width: 100%; }
+.replay-speed { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.replay-speed select {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
 .profile-list { list-style: none; padding: 0; }
 .profile-list li {
   background: var(--panel);
@@ -1235,6 +1336,19 @@ section label { display: block; margin: 6px 0; }
   border-color: #ef4444;
   color: #fca5a5;
   animation: check-pulse 900ms ease-in-out infinite;
+}
+.board-countdown.speedrun {
+  border-color: #38bdf8;
+  color: #bae6fd;
+  min-width: 96px;
+}
+.square.knight-tour-visited::before {
+  content: "";
+  position: absolute;
+  inset: 10%;
+  border: 3px solid rgba(56, 189, 248, 0.72);
+  border-radius: 50%;
+  pointer-events: none;
 }
 .pause-overlay {
   position: absolute; inset: 0;

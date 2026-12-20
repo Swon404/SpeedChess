@@ -7,6 +7,19 @@ import {
 import {
   forfeitMove, gameResult, inCheck, legalMovesFrom, makeMove
 } from "./engine/rules";
+import {
+  createBotSeed,
+  createSpeedrunState,
+  speedrunElapsedMs,
+  leaderboardFor,
+  speedrunResult,
+  startSpeedrunClock,
+  stopSpeedrunClock,
+  type RecordedRunMove,
+  type SpeedrunCategory,
+  type SpeedrunClock,
+  type SpeedrunResult
+} from "./engine/speedrun";
 import { toSAN } from "./engine/notation";
 import { chooseBotMove } from "./engine/bot";
 import {
@@ -21,6 +34,7 @@ import {
   load, Profile, recordResult, saveActiveGame, SavedBoardLayout, SavedCustomGame, Settings, Store, updateSettings,
   createProfile, deleteProfile, renameProfile,
   loadActiveSession, saveActiveSession, clearActiveSession,
+  loadSpeedrunRecords, saveSpeedrunRecord,
   recordPuzzleSolved as storeRecordPuzzleSolved,
   recordPuzzleAttempt as storeRecordPuzzleAttempt
 } from "./engine/storage";
@@ -29,7 +43,8 @@ type Mode =
   | { kind: "two-player" }
   | { kind: "bot"; level: number }
   | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; portalMax?: number }
-  | { kind: "custom"; customPiece?: CustomPieceDef; opponent: "two-player" | { kind: "bot"; level: number } };
+  | { kind: "custom"; customPiece?: CustomPieceDef; opponent: "two-player" | { kind: "bot"; level: number } }
+  | { kind: "speedrun"; category: SpeedrunCategory; botSeed: number };
 export interface Players { w: string; b: string; }
 
 interface RatedMoveFeedback extends MoveFeedback {
@@ -174,7 +189,10 @@ interface GameCtx {
   legalFromSelected: Move[];
   timeLeft: number; // seconds remaining for current move (Infinity if off)
   isBotThinking: boolean;
-  result: ReturnType<typeof gameResult>;
+  result: ReturnType<typeof gameResult> | SpeedrunResult;
+  speedrunElapsedMs: number;
+  speedrunStarted: boolean;
+  speedrunRank: number | null;
 
   paused: boolean;
   togglePause(): void;
@@ -185,6 +203,7 @@ interface GameCtx {
   replayLastMove(): void;
   undo(): void;
   newGame(mode: Mode, players?: Partial<Players>, opts?: NewGameOptions): void;
+  newSpeedrun(category: SpeedrunCategory, playerName?: string): void;
   forfeit(): void;
 
   // puzzles
@@ -212,6 +231,11 @@ interface GameCtx {
 
 /** Returns the bot level if the mode is bot-driven (incl. portal+bot, custom+bot), else null. */
 function botLevelOf(m: Mode): number | null {
+  if (m.kind === "speedrun") {
+    if (m.category.kind === "checkmate") return m.category.botLevel;
+    if (m.category.kind === "pawn-army") return m.category.botLevel;
+    return null;
+  }
   if (m.kind === "bot") return m.level;
   if (m.kind === "portal" && typeof m.opponent !== "string" && m.opponent.kind === "bot") {
     return m.opponent.level;
@@ -294,6 +318,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [moveFeedback, setMoveFeedback] = useState<RatedMoveFeedback | null>(null);
   const [gamePerformance, setGamePerformance] = useState<{ w: PlayerGamePerformance | null; b: PlayerGamePerformance | null }>(blankGamePerformance());
   const [ratedMovesVersion, setRatedMovesVersion] = useState(0);
+  const [speedrunElapsed, setSpeedrunElapsed] = useState(0);
+  const [speedrunStarted, setSpeedrunStarted] = useState(false);
+  const [speedrunRank, setSpeedrunRank] = useState<number | null>(null);
+  const speedrunClockRef = useRef<SpeedrunClock>({ startedAt: null, stoppedAt: null });
+  const speedrunInitialStateRef = useRef<GameState | null>(null);
+  const speedrunMovesRef = useRef<RecordedRunMove[]>([]);
+  const speedrunCompletedRef = useRef(false);
   const stateRef = useRef(state);
   useEffect(() => { stateRef.current = state; }, [state]);
   // Track latest store for callbacks that need the freshest settings.
@@ -363,7 +394,81 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
   }, [stack, state.history.length, players, ratedMovesVersion]);
 
-  const result = useMemo(() => gameResult(state), [state]);
+  const result = useMemo(() => {
+    if (mode.kind !== "speedrun") return gameResult(state);
+    if (mode.category.kind === "checkmate") {
+      const normal = gameResult(state);
+      if (normal.kind === "ongoing") return normal;
+      if (normal.kind === "checkmate" && normal.winner === "w") {
+        return { kind: "speedrun-complete", winner: "w" } as const;
+      }
+      return { kind: "speedrun-failed" } as const;
+    }
+    return speedrunResult(mode.category, state);
+  }, [mode, state]);
+
+  useEffect(() => {
+    if (mode.kind !== "speedrun" || !speedrunStarted || result.kind !== "ongoing") return;
+    const id = window.setInterval(() => {
+      setSpeedrunElapsed(speedrunElapsedMs(speedrunClockRef.current, performance.now()));
+    }, 50);
+    return () => window.clearInterval(id);
+  }, [mode.kind, speedrunStarted, result.kind]);
+
+  useEffect(() => {
+    if (mode.kind !== "speedrun") return;
+    const existing = speedrunMovesRef.current.length;
+    if (state.history.length <= existing) return;
+    const now = performance.now();
+    const elapsed = speedrunElapsedMs(speedrunClockRef.current, now);
+    for (let index = existing; index < state.history.length; index++) {
+      speedrunMovesRef.current.push({
+        move: state.history[index],
+        elapsedMs: elapsed
+      });
+    }
+  }, [mode.kind, state.history]);
+
+  useEffect(() => {
+    if (
+      mode.kind !== "speedrun"
+      || result.kind !== "speedrun-complete"
+      || speedrunCompletedRef.current
+      || !speedrunInitialStateRef.current
+    ) return;
+    speedrunCompletedRef.current = true;
+    const now = performance.now();
+    speedrunClockRef.current = stopSpeedrunClock(speedrunClockRef.current, now);
+    const elapsed = speedrunElapsedMs(speedrunClockRef.current, now);
+    setSpeedrunElapsed(elapsed);
+    const recorded = speedrunMovesRef.current;
+    if (recorded.length < state.history.length) {
+      for (let index = recorded.length; index < state.history.length; index++) {
+        recorded.push({ move: state.history[index], elapsedMs: elapsed });
+      }
+    }
+    const completedRun = {
+      id: crypto.randomUUID(),
+      profileId: activeProfile?.id ?? null,
+      playerName: players.w,
+      category: mode.category,
+      elapsedMs: elapsed,
+      moveCount: state.history.length,
+      completedAt: Date.now(),
+      initialState: speedrunInitialStateRef.current,
+      moves: recorded.slice(),
+      botSeed: botLevelOf(mode) === null ? undefined : mode.botSeed,
+      boardTheme: storeRef.current.settings.theme,
+      pieceSet: storeRef.current.settings.pieceSet
+    };
+    saveSpeedrunRecord(completedRun);
+    setSpeedrunRank(
+      leaderboardFor(
+        loadSpeedrunRecords(),
+        mode.category
+      ).findIndex((run) => run.id === completedRun.id) + 1
+    );
+  }, [mode, result.kind, state.history, activeProfile, players.w]);
 
   // Clear hint whenever the position changes.
   useEffect(() => { setHint(null); }, [state.history.length]);
@@ -428,6 +533,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   // Persist active session so a refresh / PWA relaunch resumes the game.
   useEffect(() => {
+    if (mode.kind === "speedrun") {
+      clearActiveSession();
+      return;
+    }
     if (result.kind !== "ongoing") {
       clearActiveSession();
       return;
@@ -464,6 +573,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   // Tick timer
   useEffect(() => {
+    if (mode.kind === "speedrun") return;
     if (result.kind !== "ongoing") return;
     if (paused) return;
     if (!Number.isFinite(timeLeft)) return;
@@ -489,7 +599,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const hasCustomPieces = Boolean(state.customPiece || (state.customPieces && Object.keys(state.customPieces).length > 0));
-        const move = await chooseBotMove(state, lvl, { allowExternal: mode.kind === "bot" && !hasCustomPieces });
+        const move = await chooseBotMove(state, lvl, {
+          allowExternal: mode.kind === "bot" && !hasCustomPieces,
+          seed: mode.kind === "speedrun" ? mode.botSeed : undefined
+        });
         if (cancelled) return;
         if (move) {
           const moveIndex = state.history.length;
@@ -535,6 +648,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // Auto-record result when game ends
   const recordedRef = useRef<number>(-1);
   useEffect(() => {
+    if (mode.kind === "speedrun") return;
     if (result.kind === "ongoing") return;
     if (recordedRef.current === stack.length) return;
     recordedRef.current = stack.length;
@@ -599,6 +713,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   // Persist active game
   useEffect(() => {
+    if (mode.kind === "speedrun") return;
     if (!activeProfile) return;
     if (result.kind !== "ongoing") return;
     const updated = cloneStore(storeRef.current);
@@ -643,9 +758,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
     } else if (candidates.some((m) => m.promotion)) {
       move = candidates.find((m) => m.promotion === (promotion ?? "Q")) ?? candidates[0];
     }
+    if (mode.kind === "speedrun" && !speedrunStarted) {
+      speedrunClockRef.current = startSpeedrunClock(speedrunClockRef.current, performance.now());
+      setSpeedrunStarted(true);
+    }
     const moveIndex = state.history.length;
     const san = toSAN(state, move);
-    const shouldRateMove = isHumanControlledColor(mode, mover);
+    const shouldRateMove = mode.kind !== "speedrun" && isHumanControlledColor(mode, mover);
     if (shouldRateMove) {
       updateRatedMoveCache(moveIndex, pendingRatedMove(move, moveIndex + 1, san), moveIndex + 1);
     }
@@ -691,7 +810,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }, 0);
     }
     return true;
-  }, [state, paused, mode, players, publishMoveFeedback, updateRatedMoveCache]);
+  }, [state, paused, mode, players, publishMoveFeedback, updateRatedMoveCache, speedrunStarted]);
 
   const replayLastMove = useCallback(() => {
     if (state.history.length === 0) return;
@@ -699,6 +818,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [state.history.length]);
 
   const undo = useCallback(() => {
+    if (mode.kind === "speedrun") return;
     const undoCount = botLevelOf(mode) !== null ? 2 : 1;
     const nextHistoryLength = Math.max(0, state.history.length - undoCount);
     const nextCache = ratedMoveCacheRef.current.slice(0, nextHistoryLength);
@@ -789,6 +909,38 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [activeProfile, result.kind, state.history.length]);
 
   const forfeit = useCallback(() => dispatch({ type: "forfeit" }), []);
+
+  const newSpeedrun = useCallback((category: SpeedrunCategory, playerName?: string) => {
+    const initial = createSpeedrunState(category);
+    clearActiveSession();
+    speedrunClockRef.current = { startedAt: null, stoppedAt: null };
+    speedrunInitialStateRef.current = initial;
+    speedrunMovesRef.current = [];
+    speedrunCompletedRef.current = false;
+    setSpeedrunStarted(false);
+    setSpeedrunElapsed(0);
+    setSpeedrunRank(null);
+    setMode({ kind: "speedrun", category, botSeed: createBotSeed() });
+    setActiveCustomGame(null);
+    setPlayers({
+      w: playerName?.trim() || activeProfile?.name || "Player",
+      b: category.kind === "knight-tour" || category.kind === "piece-tour" || category.kind === "pawn-solo"
+        ? "Challenge"
+        : `Bot${category.kind === "checkmate" ? ` Lv ${category.botLevel}` : " defender"}`
+    });
+    noTimerRef.current = true;
+    dispatch({ type: "new", initial });
+    setSelected(null);
+    setHint(null);
+    setPaused(false);
+    setLastMoveReplayNonce(0);
+    setMoveFeedback(null);
+    setGamePerformance(blankGamePerformance());
+    ratedMoveCacheRef.current = [];
+    moveGradesRef.current = { w: [], b: [] };
+    setRatedMovesVersion((version) => version + 1);
+    setTimeLeft(Infinity);
+  }, [activeProfile]);
 
   const loadPosition = useCallback((newState: GameState, p?: Partial<Players>, opts?: { noTimer?: boolean }) => {
     clearActiveSession();
@@ -881,8 +1033,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const value: GameCtx = {
     store, activeProfile, state, mode, activeCustomGame, players, selected, legalFromSelected, timeLeft, isBotThinking, result,
+    speedrunElapsedMs: speedrunElapsed, speedrunStarted, speedrunRank,
     paused, togglePause,
-    select, tryMove, lastMoveReplayNonce, replayLastMove, undo, newGame, forfeit,
+    select, tryMove, lastMoveReplayNonce, replayLastMove, undo, newGame, newSpeedrun, forfeit,
     loadPosition,
     recordPuzzleSolved, recordPuzzleAttempt,
     hint, requestHint, clearHint,
@@ -918,6 +1071,7 @@ function cloneStore(s: Store): Store {
 }
 
 function isHumanControlledColor(mode: Mode, color: Color): boolean {
+  if (mode.kind === "speedrun") return color === "w";
   if (mode.kind === "bot") return color === "w";
   if (mode.kind === "portal") {
     if (typeof mode.opponent === "string") return true;

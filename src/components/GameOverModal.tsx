@@ -2,9 +2,13 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { summarizeMoveGrades } from "../engine/performance";
 import { useGame } from "../GameContext";
+import { speedrunCategoryLabel } from "../engine/speedrun";
 
 export function GameOverModal() {
-  const { result, mode, players, newGame, state, gamePerformance, ratedMoves } = useGame();
+  const {
+    result, mode, players, newGame, state, gamePerformance,
+    ratedMoves, speedrunElapsedMs, speedrunRank
+  } = useGame();
   const nav = useNavigate();
   const [dismissed, setDismissed] = useState(false);
 
@@ -19,7 +23,15 @@ export function GameOverModal() {
   let subtitle = "";
   let emoji = "";
 
-  if (result.kind === "checkmate" || result.kind === "timeout") {
+  if (result.kind === "speedrun-complete") {
+    title = "Speedrun complete!";
+    subtitle = "Your completed run has been added to the leaderboard.";
+    emoji = "🏁";
+  } else if (result.kind === "speedrun-failed") {
+    title = "Run ended";
+    subtitle = "This attempt was not added to the leaderboard.";
+    emoji = "↺";
+  } else if (result.kind === "checkmate" || result.kind === "timeout") {
     const winnerName = result.winner === "w" ? players.w : players.b;
     const loserName = result.winner === "w" ? players.b : players.w;
     title = result.kind === "checkmate" ? "Checkmate!" : "Time's up!";
@@ -45,9 +57,13 @@ export function GameOverModal() {
     emoji = "🤝";
   }
 
-  const performanceCards = [gamePerformance.w, gamePerformance.b].filter((entry) => !!entry);
-  const overallGrades = ratedMoves.map((move) => move.grade);
+  const isSpeedrun = mode.kind === "speedrun";
+  const performanceCards = isSpeedrun
+    ? []
+    : [gamePerformance.w, gamePerformance.b].filter((entry) => !!entry);
+  const overallGrades = isSpeedrun ? [] : ratedMoves.map((move) => move.grade);
   const overallSummary = overallGrades.length > 0 ? summarizeMoveGrades(overallGrades) : null;
+  const speedrunTime = `${(speedrunElapsedMs / 1000).toFixed(2)}s`;
 
   return (
     <>
@@ -66,7 +82,24 @@ export function GameOverModal() {
             <div className="game-over-emoji">{emoji}</div>
             <h2>{title}</h2>
             <p>{subtitle}</p>
-            {overallSummary && (
+            {result.kind === "speedrun-complete" && mode.kind === "speedrun" ? (
+              <div className="game-performance-card game-performance-card-overall">
+                <div className="game-performance-head">
+                  <strong>Speedrun result</strong>
+                  <span className="speedrun-finish-time">{speedrunTime}</span>
+                </div>
+                <div className="game-performance-title">
+                  {speedrunRank === 1 ? "Personal best!" : speedrunRank ? `Rank #${speedrunRank}` : "Run saved"}
+                </div>
+                <div className="game-performance-summary">
+                  {speedrunCategoryLabel(mode.category)}
+                </div>
+                <div className="game-performance-meta">
+                  <span>{state.history.length} moves</span>
+                  <span>{speedrunTime} elapsed</span>
+                </div>
+              </div>
+            ) : overallSummary && (
               <div className="game-performance-card game-performance-card-overall">
                 <div className="game-performance-head">
                   <strong>Game rating</strong>
@@ -104,15 +137,23 @@ export function GameOverModal() {
               </div>
             )}
             <div className="game-over-actions">
-              <button className="primary" onClick={() => newGame(mode, players)}>
-                Rematch
-              </button>
-              <button onClick={() => newGame(
-                mode.kind === "bot" ? { kind: "bot", level: mode.level } : { kind: "two-player" },
-                { w: players.b, b: players.w }
-              )}>
-                Swap sides
-              </button>
+              {mode.kind === "speedrun" ? (
+                <button className="primary" onClick={() => nav("/speedruns")}>
+                  Speedrun leaderboard
+                </button>
+              ) : (
+                <>
+                  <button className="primary" onClick={() => newGame(mode, players)}>
+                    Rematch
+                  </button>
+                  <button onClick={() => newGame(
+                    mode.kind === "bot" ? { kind: "bot", level: mode.level } : { kind: "two-player" },
+                    { w: players.b, b: players.w }
+                  )}>
+                    Swap sides
+                  </button>
+                </>
+              )}
               <button onClick={() => setDismissed(true)}>
                 Review board
               </button>

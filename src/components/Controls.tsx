@@ -15,6 +15,7 @@ export function Controls() {
     togglePause,
     replayLastMove
   } = useGame();
+  const speedrun = mode.kind === "speedrun";
   const checkNow = result.kind === "ongoing" && inCheck(state, state.turn);
   const statusText =
     result.kind === "ongoing"
@@ -27,6 +28,10 @@ export function Controls() {
       ? `Checkmate — ${result.winner === "w" ? "White" : "Black"} wins`
       : result.kind === "timeout"
       ? `Time out in check — ${result.winner === "w" ? "White" : "Black"} wins`
+      : result.kind === "speedrun-complete"
+      ? "Challenge complete!"
+      : result.kind === "speedrun-failed"
+      ? "Challenge ended"
       : result.kind === "stalemate"
       ? "Stalemate"
       : result.kind === "fifty-move"
@@ -50,7 +55,7 @@ export function Controls() {
         </button>
         <button
           onClick={() => (hint ? clearHint() : requestHint())}
-          disabled={!ongoing || paused}
+          disabled={!ongoing || paused || speedrun}
           title="Show a suggested move"
         >
           {hint ? "Hide hint" : "💡 Hint"}
@@ -62,8 +67,8 @@ export function Controls() {
         >
           ↺ Replay
         </button>
-        <button onClick={() => undo()} disabled={state.history.length === 0}>Undo</button>
-        <button onClick={() => newGame(mode)}>New Game</button>
+        <button onClick={() => undo()} disabled={state.history.length === 0 || speedrun}>Undo</button>
+        {!speedrun && <button onClick={() => newGame(mode)}>New Game</button>}
       </div>
     </div>
   );

@@ -79,6 +79,7 @@ function minimax(state: GameState, depth: number, alpha: number, beta: number, m
 
 interface BotOptions {
   allowExternal?: boolean;
+  seed?: number;
 }
 
 /**
@@ -108,7 +109,10 @@ export async function chooseBotMove(state: GameState, level: number, opts?: BotO
     }
   }
 
-  const rng = seededRng(Date.now() & 0xffffffff);
+  const seed = opts?.seed === undefined
+    ? Date.now()
+    : opts.seed + state.history.length * 0x9e3779b9;
+  const rng = seededRng(seed & 0xffffffff);
 
   // Level 1: ~80% random, prefer simple captures otherwise.
   // Level 2: ~50% random, depth-1 search the rest.
