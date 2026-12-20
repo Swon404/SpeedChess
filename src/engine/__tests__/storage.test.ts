@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   getPerformanceSummary,
   load,
+  loadActiveSession,
   recordResult,
   type Store
 } from "../storage";
+import { initialState } from "../board";
 
 function installStorage(raw?: string) {
   const values = new Map<string, string>();
@@ -152,5 +154,39 @@ describe("storage performance history", () => {
     expect(human.last30Days.rating).toBe(61);
     expect(bot.overall.games).toBe(2);
     expect(bot.overall.rating).toBe(80);
+  });
+});
+
+describe("active session recovery", () => {
+  it("migrates older game states with missing runtime arrays", () => {
+    installStorage();
+    const state = initialState() as typeof initialState extends () => infer T ? T : never;
+    const legacyState = { ...state, forfeits: undefined, positionKeys: undefined };
+    localStorage.setItem("speedchess.v1.active", JSON.stringify({
+      mode: { kind: "two-player" },
+      players: { w: "White", b: "Black" },
+      stack: [legacyState],
+      timeLeft: 12,
+      savedAt: 123
+    }));
+
+    const session = loadActiveSession();
+    expect(session?.stack[0].forfeits).toEqual([]);
+    expect(session?.stack[0].positionKeys).toEqual([]);
+    expect(session?.timeLeft).toBe(12);
+  });
+
+  it("discards malformed saved games instead of crashing startup", () => {
+    installStorage();
+    localStorage.setItem("speedchess.v1.active", JSON.stringify({
+      mode: { kind: "two-player" },
+      players: { w: "White", b: "Black" },
+      stack: [{ board: [], turn: "w" }],
+      timeLeft: null,
+      savedAt: 123
+    }));
+
+    expect(loadActiveSession()).toBeNull();
+    expect(localStorage.getItem("speedchess.v1.active")).toBeNull();
   });
 });

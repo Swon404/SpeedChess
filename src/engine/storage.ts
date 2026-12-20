@@ -362,7 +362,11 @@ export function load(): Store {
 }
 
 export function save(store: Store): void {
-  localStorage.setItem(KEY, JSON.stringify(store));
+  try {
+    localStorage.setItem(KEY, JSON.stringify(store));
+  } catch (error) {
+    console.error("SpeedChess could not save local game data.", error);
+  }
 }
 
 export function createProfile(store: Store, name: string): Profile {
@@ -526,13 +530,186 @@ export interface ActiveSession {
   savedAt: number;
 }
 
+const PIECE_TYPES = new Set<PieceType>(["P", "N", "B", "R", "Q", "K", "X1"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isSquare(value: unknown): value is { file: number; rank: number } {
+  return isRecord(value)
+    && Number.isInteger(value.file)
+    && Number.isInteger(value.rank);
+}
+
+function isColor(value: unknown): value is "w" | "b" {
+  return value === "w" || value === "b";
+}
+
+function isMove(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return isSquare(value.from)
+    && isSquare(value.to)
+    && typeof value.piece === "string"
+    && PIECE_TYPES.has(value.piece as PieceType)
+    && isColor(value.color)
+    && (value.promotion === undefined
+      || (typeof value.promotion === "string" && PIECE_TYPES.has(value.promotion as PieceType)))
+    && (value.portalTo === undefined || isSquare(value.portalTo));
+}
+
+function isCustomPieceDef(value: unknown): value is CustomPieceDef {
+  if (!isRecord(value)) return false;
+  const direction = (entry: unknown) =>
+    Array.isArray(entry)
+    && entry.length === 2
+    && entry.every(Number.isFinite);
+  return typeof value.animal === "string"
+    && typeof value.label === "string"
+    && Array.isArray(value.stepDirs)
+    && value.stepDirs.every(direction)
+    && Array.isArray(value.slideDirs)
+    && value.slideDirs.every(direction)
+    && Array.isArray(value.leapPatterns)
+    && value.leapPatterns.every(direction)
+    && typeof value.maxRange === "number"
+    && Number.isFinite(value.maxRange);
+}
+
+function isPortals(value: unknown): value is GameState["portals"] {
+  return isRecord(value)
+    && Array.isArray(value.w)
+    && value.w.every(isSquare)
+    && Array.isArray(value.b)
+    && value.b.every(isSquare)
+    && typeof value.max === "number"
+    && Number.isFinite(value.max);
+}
+
+function normalizeGameState(value: unknown): GameState | null {
+  if (!isRecord(value) || !Array.isArray(value.board)) return null;
+  const board = value.board;
+  if (board.length < 4 || board.length > 20) return null;
+  const width = Array.isArray(board[0]) ? board[0].length : 0;
+  if (width < 4 || width > 20) return null;
+  for (const row of board) {
+    if (!Array.isArray(row) || row.length !== width) return null;
+    for (const piece of row) {
+      if (piece === null) continue;
+      if (
+        !isRecord(piece)
+        || typeof piece.type !== "string"
+        || !PIECE_TYPES.has(piece.type as PieceType)
+        || !isColor(piece.color)
+        || (piece.customId !== undefined && typeof piece.customId !== "string")
+      ) return null;
+    }
+  }
+  if (!isColor(value.turn) || !Array.isArray(value.history) || !value.history.every(isMove)) {
+    return null;
+  }
+  if (!isRecord(value.castling)) return null;
+  if (
+    typeof value.castling.wK !== "boolean"
+    || typeof value.castling.wQ !== "boolean"
+    || typeof value.castling.bK !== "boolean"
+    || typeof value.castling.bQ !== "boolean"
+  ) return null;
+  if (typeof value.halfmove !== "number" || !Number.isFinite(value.halfmove)) return null;
+  if (typeof value.fullmove !== "number" || !Number.isFinite(value.fullmove)) return null;
+  if (value.enPassant !== null && !isSquare(value.enPassant)) return null;
+  if (value.customPiece !== undefined && !isCustomPieceDef(value.customPiece)) return null;
+  if (
+    value.customPieces !== undefined
+    && (
+      !isRecord(value.customPieces)
+      || !Object.values(value.customPieces).every(isCustomPieceDef)
+    )
+  ) return null;
+  if (value.portals !== undefined && !isPortals(value.portals)) return null;
+  if (
+    value.portalCreators !== undefined
+    && (
+      !isRecord(value.portalCreators)
+      || typeof value.portalCreators.w !== "string"
+      || !PIECE_TYPES.has(value.portalCreators.w as PieceType)
+      || typeof value.portalCreators.b !== "string"
+      || !PIECE_TYPES.has(value.portalCreators.b as PieceType)
+    )
+  ) return null;
+
+  return {
+    ...(value as unknown as GameState),
+    board: board as GameState["board"],
+    history: value.history as GameState["history"],
+    forfeits: Array.isArray(value.forfeits)
+      ? value.forfeits.filter((entry): entry is number => Number.isInteger(entry))
+      : [],
+    positionKeys: Array.isArray(value.positionKeys)
+      ? value.positionKeys.filter((entry): entry is string => typeof entry === "string")
+      : []
+  };
+}
+
+function isActiveMode(value: unknown): value is ActiveSession["mode"] {
+  if (!isRecord(value)) return false;
+  if (value.kind === "two-player") return true;
+  if (value.kind === "bot") {
+    return typeof value.level === "number" && Number.isFinite(value.level);
+  }
+  if (value.kind !== "portal" && value.kind !== "custom") return false;
+  if (typeof value.opponent === "string") {
+    if (value.opponent !== "two-player") return false;
+  } else if (
+    !isRecord(value.opponent)
+    || value.opponent.kind !== "bot"
+    || typeof value.opponent.level !== "number"
+    || !Number.isFinite(value.opponent.level)
+  ) {
+    return false;
+  }
+  if (value.kind === "portal") {
+    return typeof value.creator === "string" && PIECE_TYPES.has(value.creator as PieceType);
+  }
+  return value.customPiece === undefined || isCustomPieceDef(value.customPiece);
+}
+
 export function loadActiveSession(): ActiveSession | null {
   try {
     const raw = localStorage.getItem(ACTIVE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as ActiveSession;
-    if (!parsed || !Array.isArray(parsed.stack) || parsed.stack.length === 0) return null;
-    return parsed;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      !isRecord(parsed)
+      || !isActiveMode(parsed.mode)
+      || !isRecord(parsed.players)
+      || typeof parsed.players.w !== "string"
+      || typeof parsed.players.b !== "string"
+      || !Array.isArray(parsed.stack)
+      || parsed.stack.length === 0
+      || (parsed.timeLeft !== null
+        && (typeof parsed.timeLeft !== "number" || !Number.isFinite(parsed.timeLeft)))
+      || typeof parsed.savedAt !== "number"
+      || !Number.isFinite(parsed.savedAt)
+    ) {
+      clearActiveSession();
+      return null;
+    }
+    const stack = parsed.stack.map(normalizeGameState);
+    if (stack.some((state) => state === null)) {
+      clearActiveSession();
+      return null;
+    }
+    return {
+      mode: parsed.mode,
+      customGame: normalizeSavedCustomGame(parsed.customGame),
+      players: { w: parsed.players.w, b: parsed.players.b },
+      stack: stack as GameState[],
+      timeLeft: parsed.timeLeft === null
+        ? null
+        : Math.max(0, parsed.timeLeft as number),
+      savedAt: parsed.savedAt
+    };
   } catch {
     return null;
   }
