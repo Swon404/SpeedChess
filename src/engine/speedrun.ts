@@ -275,6 +275,22 @@ export function speedrunElapsedMs(clock: SpeedrunClock, now: number): number {
   return Math.max(0, (clock.stoppedAt ?? now) - clock.startedAt);
 }
 
+export function activeSpeedrunElapsedMs(
+  clock: SpeedrunClock,
+  now: number,
+  completedBotWaitMs: number,
+  activeBotWaitStartedAt: number | null
+): number {
+  const activeBotWait =
+    activeBotWaitStartedAt === null
+      ? 0
+      : Math.max(0, now - activeBotWaitStartedAt);
+  return Math.max(
+    0,
+    speedrunElapsedMs(clock, now) - completedBotWaitMs - activeBotWait
+  );
+}
+
 export function createBotSeed(): number {
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
     const values = new Uint32Array(1);

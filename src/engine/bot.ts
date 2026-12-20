@@ -80,6 +80,7 @@ function minimax(state: GameState, depth: number, alpha: number, beta: number, m
 interface BotOptions {
   allowExternal?: boolean;
   seed?: number;
+  forceLastPawnCapture?: boolean;
 }
 
 /**
@@ -91,6 +92,15 @@ interface BotOptions {
 export async function chooseBotMove(state: GameState, level: number, opts?: BotOptions): Promise<Move | null> {
   const moves = allLegalMoves(state);
   if (moves.length === 0) return null;
+  if (opts?.forceLastPawnCapture) {
+    const pawns = state.board
+      .flat()
+      .filter((piece) => piece?.color === "w" && piece.type === "P");
+    if (pawns.length === 1) {
+      const capture = moves.find((move) => move.captured === "P");
+      if (capture) return capture;
+    }
+  }
   const me = state.turn;
   const normalizedLevel = Math.max(1, Math.min(20, Math.round(level)));
   const canUseExternal =

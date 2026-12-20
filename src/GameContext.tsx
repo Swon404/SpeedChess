@@ -10,8 +10,8 @@ import {
 import {
   createBotSeed,
   createSpeedrunState,
+  activeSpeedrunElapsedMs as calculateActiveSpeedrunElapsedMs,
   queenChaseTarget,
-  speedrunElapsedMs,
   leaderboardFor,
   speedrunResult,
   startSpeedrunClock,
@@ -329,6 +329,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [queenHits, setQueenHits] = useState(0);
   const [queenRemainingMs, setQueenRemainingMs] = useState(10000);
   const queenDeadlineRef = useRef<number | null>(null);
+  const speedrunBotWaitMsRef = useRef(0);
+  const speedrunBotWaitStartedRef = useRef<number | null>(null);
   const speedrunClockRef = useRef<SpeedrunClock>({ startedAt: null, stoppedAt: null });
   const speedrunInitialStateRef = useRef<GameState | null>(null);
   const speedrunMovesRef = useRef<RecordedRunMove[]>([]);
@@ -342,6 +344,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const moveGradesRef = useRef<{ w: number[]; b: number[] }>({ w: [], b: [] });
   const queuedMoveSoundRef = useRef<"blunder" | "grandmaster" | null>(null);
   const ratedMoveCacheRef = useRef<Array<CachedRatedMoveEntry | null>>([]);
+
+  const activeSpeedrunElapsedMs = useCallback((now: number): number =>
+    calculateActiveSpeedrunElapsedMs(
+      speedrunClockRef.current,
+      now,
+      speedrunBotWaitMsRef.current,
+      speedrunBotWaitStartedRef.current
+    ), []);
 
   const syncMoveGradesFromCache = useCallback((cache: Array<CachedRatedMoveEntry | null>, historyLength: number) => {
     const grades: { w: number[]; b: number[] } = { w: [], b: [] };
@@ -415,10 +425,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (mode.kind !== "speedrun" || !speedrunStarted || result.kind !== "ongoing") return;
     const id = window.setInterval(() => {
-      setSpeedrunElapsed(speedrunElapsedMs(speedrunClockRef.current, performance.now()));
+      setSpeedrunElapsed(activeSpeedrunElapsedMs(performance.now()));
     }, 50);
     return () => window.clearInterval(id);
-  }, [mode.kind, speedrunStarted, result.kind]);
+  }, [mode.kind, speedrunStarted, result.kind, activeSpeedrunElapsedMs]);
 
   useEffect(() => {
     if (
@@ -441,7 +451,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const existing = speedrunMovesRef.current.length;
     if (state.history.length <= existing) return;
     const now = performance.now();
-    const elapsed = speedrunElapsedMs(speedrunClockRef.current, now);
+    const elapsed = activeSpeedrunElapsedMs(now);
     for (let index = existing; index < state.history.length; index++) {
       speedrunMovesRef.current.push({
         move: state.history[index],
@@ -454,7 +464,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           : undefined
       });
     }
-  }, [mode, state.history, queenTarget, queenRemainingMs]);
+  }, [mode, state.history, queenTarget, queenRemainingMs, activeSpeedrunElapsedMs]);
 
   useEffect(() => {
     if (
@@ -466,7 +476,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     speedrunCompletedRef.current = true;
     const now = performance.now();
     speedrunClockRef.current = stopSpeedrunClock(speedrunClockRef.current, now);
-    const elapsed = speedrunElapsedMs(speedrunClockRef.current, now);
+    const elapsed = activeSpeedrunElapsedMs(now);
     setSpeedrunElapsed(elapsed);
     const recorded = speedrunMovesRef.current;
     if (recorded.length < state.history.length) {
@@ -495,7 +505,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         mode.category
       ).findIndex((run) => run.id === completedRun.id) + 1
     );
-  }, [mode, result.kind, state.history, activeProfile, players.w]);
+  }, [mode, result.kind, state.history, activeProfile, players.w, activeSpeedrunElapsedMs]);
 
   // Clear hint whenever the position changes.
   useEffect(() => { setHint(null); }, [state.history.length]);
@@ -622,13 +632,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
     // Bot plays black by default
     if (state.turn !== "b") return;
     let cancelled = false;
+    if (mode.kind === "speedrun" && speedrunBotWaitStartedRef.current === null) {
+      speedrunBotWaitStartedRef.current = performance.now();
+    }
     setIsBotThinking(true);
     (async () => {
       try {
         const hasCustomPieces = Boolean(state.customPiece || (state.customPieces && Object.keys(state.customPieces).length > 0));
         const move = await chooseBotMove(state, lvl, {
           allowExternal: mode.kind === "bot" && !hasCustomPieces,
-          seed: mode.kind === "speedrun" ? mode.botSeed : undefined
+          seed: mode.kind === "speedrun" ? mode.botSeed : undefined,
+          forceLastPawnCapture:
+            mode.kind === "speedrun" && mode.category.kind === "pawn-army"
         });
         if (cancelled) return;
         if (move) {
@@ -664,6 +679,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
           }, 0);
         }
       } finally {
+        if (mode.kind === "speedrun" && speedrunBotWaitStartedRef.current !== null) {
+          speedrunBotWaitMsRef.current +=
+            performance.now() - speedrunBotWaitStartedRef.current;
+          speedrunBotWaitStartedRef.current = null;
+        }
         // Always clear the thinking flag so the timer can resume ticking on
         // the human's next turn, even if this effect was cancelled mid-flight.
         setIsBotThinking(false);
@@ -969,6 +989,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     speedrunInitialStateRef.current = initial;
     speedrunMovesRef.current = [];
     speedrunCompletedRef.current = false;
+    speedrunBotWaitMsRef.current = 0;
+    speedrunBotWaitStartedRef.current = null;
     setSpeedrunStarted(false);
     setSpeedrunElapsed(0);
     setSpeedrunRank(null);

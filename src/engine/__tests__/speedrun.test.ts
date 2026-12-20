@@ -3,6 +3,7 @@ import { initialState, parseFEN } from "../board";
 import { chooseBotMove } from "../bot";
 import { makeMove } from "../rules";
 import {
+  activeSpeedrunElapsedMs,
   speedrunElapsedMs,
   createSpeedrunState,
   knightTourProgress,
@@ -67,6 +68,12 @@ describe("speedrun foundations", () => {
 
     const stopped = stopSpeedrunClock(started, 6000);
     expect(speedrunElapsedMs(stopped, 99000)).toBe(1000);
+  });
+
+  it("excludes completed and active bot thinking from speedrun time", () => {
+    const started = { startedAt: 1000, stoppedAt: null };
+    expect(activeSpeedrunElapsedMs(started, 7000, 1500, null)).toBe(4500);
+    expect(activeSpeedrunElapsedMs(started, 7000, 1500, 6000)).toBe(3500);
   });
 
   it("keeps leaderboard categories separate and sorted", () => {
@@ -213,6 +220,17 @@ describe("speedrun foundations", () => {
     state.board[1][3] = null;
     expect(speedrunResult({ kind: "pawn-solo" }, state).kind)
       .toBe("speedrun-failed");
+  });
+
+  it("forces Pawn Army to capture the final pawn when legal", async () => {
+    const state = parseFEN("8/8/4q3/5P2/8/8/8/4k3 b - - 0 1");
+    const move = await chooseBotMove(state, 1, {
+      allowExternal: false,
+      seed: 1,
+      forceLastPawnCapture: true
+    });
+    expect(move?.captured).toBe("P");
+    expect(move?.to).toEqual({ file: 5, rank: 4 });
   });
 
   it("completes a tour only after all board squares are visited", () => {

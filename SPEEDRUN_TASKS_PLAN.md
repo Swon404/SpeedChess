@@ -49,6 +49,7 @@
 - [x] Define fair starting positions.
 - [x] End when any player pawn reaches the promotion rank.
 - [x] Stop the stopwatch immediately at promotion.
+- [x] Mark Pawn Army as DNF if the defender captures the last pawn.
 - [x] Create 12 defended category combinations.
 - [x] Let Pawn Army runs select bot difficulty 1–20.
 - [x] Separate Solo Pawn and each defended category on the leaderboard.

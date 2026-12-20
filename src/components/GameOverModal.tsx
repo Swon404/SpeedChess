@@ -28,8 +28,12 @@ export function GameOverModal() {
     subtitle = "Your completed run has been added to the leaderboard.";
     emoji = "🏁";
   } else if (result.kind === "speedrun-failed") {
-    title = "Run ended";
-    subtitle = "This attempt was not added to the leaderboard.";
+    title = mode.kind === "speedrun" && mode.category.kind === "pawn-army"
+      ? "DNF"
+      : "Run ended";
+    subtitle = mode.kind === "speedrun" && mode.category.kind === "pawn-army"
+      ? "The defender captured your last pawn. This attempt was not added to the leaderboard."
+      : "This attempt was not added to the leaderboard.";
     emoji = "↺";
   } else if (result.kind === "checkmate" || result.kind === "timeout") {
     const winnerName = result.winner === "w" ? players.w : players.b;
