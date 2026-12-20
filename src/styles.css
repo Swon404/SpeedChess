@@ -1309,13 +1309,16 @@ section label { display: block; margin: 6px 0; }
 
 .board-wrap {
   position: relative;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding-top: 18px;
+  margin-top: -18px;
   -webkit-overflow-scrolling: touch;
 }
 .board-countdown {
   position: absolute;
   z-index: 30;
-  top: 10px;
+  top: 0;
   left: 50%;
   transform: translateX(-50%);
   min-width: 58px;
@@ -1349,6 +1352,22 @@ section label { display: block; margin: 6px 0; }
   border: 3px solid rgba(56, 189, 248, 0.72);
   border-radius: 50%;
   pointer-events: none;
+}
+.square.queen-chase-target {
+  box-shadow: inset 0 0 0 5px rgba(56, 189, 248, 0.95);
+  animation: target-pulse 800ms ease-in-out infinite;
+}
+.square.queen-chase-target::after {
+  content: "◎";
+  position: absolute;
+  color: #38bdf8;
+  font-size: 2rem;
+  font-weight: 900;
+  text-shadow: 0 2px 6px #0f172a;
+  pointer-events: none;
+}
+@keyframes target-pulse {
+  50% { box-shadow: inset 0 0 0 8px rgba(125, 211, 252, 0.9); }
 }
 .pause-overlay {
   position: absolute; inset: 0;

@@ -7,7 +7,7 @@ import { speedrunCategoryLabel } from "../engine/speedrun";
 export function GameOverModal() {
   const {
     result, mode, players, newGame, state, gamePerformance,
-    ratedMoves, speedrunElapsedMs, speedrunRank
+    ratedMoves, speedrunElapsedMs, speedrunRank, queenChaseHits
   } = useGame();
   const nav = useNavigate();
   const [dismissed, setDismissed] = useState(false);
@@ -90,12 +90,17 @@ export function GameOverModal() {
                 </div>
                 <div className="game-performance-title">
                   {speedrunRank === 1 ? "Personal best!" : speedrunRank ? `Rank #${speedrunRank}` : "Run saved"}
+                  {mode.category.kind === "queen-chase" ? " · Longest time wins" : ""}
                 </div>
                 <div className="game-performance-summary">
                   {speedrunCategoryLabel(mode.category)}
                 </div>
                 <div className="game-performance-meta">
-                  <span>{state.history.length} moves</span>
+                  <span>
+                    {mode.category.kind === "queen-chase"
+                      ? `${queenChaseHits} targets`
+                      : `${state.history.length} moves`}
+                  </span>
                   <span>{speedrunTime} elapsed</span>
                 </div>
               </div>

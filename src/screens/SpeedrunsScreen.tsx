@@ -24,7 +24,7 @@ export function SpeedrunsScreen() {
     try {
       const raw = localStorage.getItem("speedchess.v1.speedrun-setup");
       if (raw) return JSON.parse(raw) as Partial<{
-        kind: "checkmate" | "pawn-solo" | "pawn-army" | "piece-tour";
+        kind: "checkmate" | "pawn-solo" | "pawn-army" | "piece-tour" | "queen-chase";
         botLevel: number;
         defender: DefenderPieceType;
         quantity: 1 | 2 | 3;
@@ -36,7 +36,7 @@ export function SpeedrunsScreen() {
     }
     return {};
   });
-  const [kind, setKind] = useState<"checkmate" | "pawn-solo" | "pawn-army" | "piece-tour">(
+  const [kind, setKind] = useState<"checkmate" | "pawn-solo" | "pawn-army" | "piece-tour" | "queen-chase">(
     savedSetup.kind ?? "checkmate"
   );
   const [botLevel, setBotLevel] = useState(
@@ -57,7 +57,9 @@ export function SpeedrunsScreen() {
         ? { kind: "pawn-solo" }
           : kind === "pawn-army"
             ? { kind: "pawn-army", defender, quantity, botLevel: pawnBotLevel }
-            : { kind: "piece-tour", piece: tourPiece };
+            : kind === "piece-tour"
+              ? { kind: "piece-tour", piece: tourPiece }
+              : { kind: "queen-chase" };
   const leaderboard = leaderboardFor(runs, category);
 
   useEffect(() => {
@@ -106,6 +108,7 @@ export function SpeedrunsScreen() {
           <button className={kind === "pawn-solo" ? "pill active" : "pill"} onClick={() => setKind("pawn-solo")}>Solo pawn</button>
           <button className={kind === "pawn-army" ? "pill active" : "pill"} onClick={() => setKind("pawn-army")}>Pawn army</button>
           <button className={kind === "piece-tour" ? "pill active" : "pill"} onClick={() => setKind("piece-tour")}>Piece tour</button>
+          <button className={kind === "queen-chase" ? "pill active" : "pill"} onClick={() => setKind("queen-chase")}>Queen Chase</button>
         </div>
       </section>
 
@@ -203,6 +206,13 @@ export function SpeedrunsScreen() {
         </section>
       )}
 
+      {kind === "queen-chase" && (
+        <section className="challenge-summary">
+          <strong>10-second start · +3 seconds per target</strong>
+          <span>Move the queen to the marked square before time runs out. Longest survival time wins.</span>
+        </section>
+      )}
+
       <div className="challenge-summary">
         <strong>{speedrunCategoryLabel(category)}</strong>
         <span>
@@ -212,7 +222,9 @@ export function SpeedrunsScreen() {
               ? "Promote any of your eight pawns before the defenders stop you."
               : kind === "piece-tour"
                 ? "Visit all 64 squares with the selected piece."
-                : "Checkmate the bot from the standard starting position."}
+                : kind === "queen-chase"
+                  ? "Chase targets to extend your time and set the longest run."
+                  : "Checkmate the bot from the standard starting position."}
         </span>
       </div>
       <button className="primary full-width" onClick={start}>Start speedrun</button>

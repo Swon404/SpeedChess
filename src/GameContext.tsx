@@ -10,6 +10,7 @@ import {
 import {
   createBotSeed,
   createSpeedrunState,
+  queenChaseTarget,
   speedrunElapsedMs,
   leaderboardFor,
   speedrunResult,
@@ -193,6 +194,9 @@ interface GameCtx {
   speedrunElapsedMs: number;
   speedrunStarted: boolean;
   speedrunRank: number | null;
+  queenChaseTarget: Square | null;
+  queenChaseHits: number;
+  queenChaseRemainingMs: number;
 
   paused: boolean;
   togglePause(): void;
@@ -321,6 +325,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [speedrunElapsed, setSpeedrunElapsed] = useState(0);
   const [speedrunStarted, setSpeedrunStarted] = useState(false);
   const [speedrunRank, setSpeedrunRank] = useState<number | null>(null);
+  const [queenTarget, setQueenTarget] = useState<Square | null>(null);
+  const [queenHits, setQueenHits] = useState(0);
+  const [queenRemainingMs, setQueenRemainingMs] = useState(10000);
+  const queenDeadlineRef = useRef<number | null>(null);
   const speedrunClockRef = useRef<SpeedrunClock>({ startedAt: null, stoppedAt: null });
   const speedrunInitialStateRef = useRef<GameState | null>(null);
   const speedrunMovesRef = useRef<RecordedRunMove[]>([]);
@@ -396,8 +404,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const result = useMemo(() => {
     if (mode.kind !== "speedrun") return gameResult(state);
+    if (
+      mode.category.kind === "queen-chase"
+      && speedrunStarted
+      && queenRemainingMs <= 0
+    ) return { kind: "speedrun-complete", winner: "w" } as const;
     return speedrunResult(mode.category, state);
-  }, [mode, state]);
+  }, [mode, state, speedrunStarted, queenRemainingMs]);
 
   useEffect(() => {
     if (mode.kind !== "speedrun" || !speedrunStarted || result.kind !== "ongoing") return;
@@ -408,6 +421,22 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [mode.kind, speedrunStarted, result.kind]);
 
   useEffect(() => {
+    if (
+      mode.kind !== "speedrun"
+      || mode.category.kind !== "queen-chase"
+      || !speedrunStarted
+      || result.kind !== "ongoing"
+    ) return;
+    const id = window.setInterval(() => {
+      const remaining = queenDeadlineRef.current === null
+        ? 10000
+        : Math.max(0, queenDeadlineRef.current - performance.now());
+      setQueenRemainingMs(remaining);
+    }, 25);
+    return () => window.clearInterval(id);
+  }, [mode, speedrunStarted, result.kind]);
+
+  useEffect(() => {
     if (mode.kind !== "speedrun") return;
     const existing = speedrunMovesRef.current.length;
     if (state.history.length <= existing) return;
@@ -416,10 +445,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
     for (let index = existing; index < state.history.length; index++) {
       speedrunMovesRef.current.push({
         move: state.history[index],
-        elapsedMs: elapsed
+        elapsedMs: elapsed,
+        targetAfter: mode.kind === "speedrun" && mode.category.kind === "queen-chase"
+          ? queenTarget ?? undefined
+          : undefined,
+        timeAfterMs: mode.kind === "speedrun" && mode.category.kind === "queen-chase"
+          ? queenRemainingMs
+          : undefined
       });
     }
-  }, [mode.kind, state.history]);
+  }, [mode, state.history, queenTarget, queenRemainingMs]);
 
   useEffect(() => {
     if (
@@ -753,6 +788,28 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (mode.kind === "speedrun" && !speedrunStarted) {
       speedrunClockRef.current = startSpeedrunClock(speedrunClockRef.current, performance.now());
       setSpeedrunStarted(true);
+      if (mode.category.kind === "queen-chase") {
+        queenDeadlineRef.current = performance.now() + 10000;
+      }
+    }
+    if (
+      mode.kind === "speedrun"
+      && mode.category.kind === "queen-chase"
+      && queenTarget
+      && to.file === queenTarget.file
+      && to.rank === queenTarget.rank
+    ) {
+      const now = performance.now();
+      const nextHits = queenHits + 1;
+      const queen = { file: to.file, rank: to.rank };
+      const nextTarget = queenChaseTarget(mode.botSeed, nextHits, queen);
+      queenDeadlineRef.current = Math.max(
+        now,
+        queenDeadlineRef.current ?? now + queenRemainingMs
+      ) + 3000;
+      setQueenRemainingMs(Math.max(0, queenDeadlineRef.current - now));
+      setQueenHits(nextHits);
+      setQueenTarget(nextTarget);
     }
     const moveIndex = state.history.length;
     const san = toSAN(state, move);
@@ -802,7 +859,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }, 0);
     }
     return true;
-  }, [state, paused, mode, players, publishMoveFeedback, updateRatedMoveCache, speedrunStarted]);
+  }, [
+    state, paused, mode, players, publishMoveFeedback, updateRatedMoveCache,
+    speedrunStarted, queenTarget, queenHits, queenRemainingMs
+  ]);
 
   const replayLastMove = useCallback(() => {
     if (state.history.length === 0) return;
@@ -912,7 +972,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setSpeedrunStarted(false);
     setSpeedrunElapsed(0);
     setSpeedrunRank(null);
-    setMode({ kind: "speedrun", category, botSeed: createBotSeed() });
+    setQueenHits(0);
+    setQueenRemainingMs(10000);
+    queenDeadlineRef.current = null;
+    setQueenTarget(null);
+    const botSeed = createBotSeed();
+    if (category.kind === "queen-chase") {
+      setQueenTarget(queenChaseTarget(botSeed, 0, { file: 3, rank: 3 }));
+    }
+    setMode({ kind: "speedrun", category, botSeed });
     setActiveCustomGame(null);
     setPlayers({
       w: playerName?.trim() || activeProfile?.name || "Player",
@@ -1026,6 +1094,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const value: GameCtx = {
     store, activeProfile, state, mode, activeCustomGame, players, selected, legalFromSelected, timeLeft, isBotThinking, result,
     speedrunElapsedMs: speedrunElapsed, speedrunStarted, speedrunRank,
+    queenChaseTarget: queenTarget, queenChaseHits: queenHits,
+    queenChaseRemainingMs: queenRemainingMs,
     paused, togglePause,
     select, tryMove, lastMoveReplayNonce, replayLastMove, undo, newGame, newSpeedrun, forfeit,
     loadPosition,

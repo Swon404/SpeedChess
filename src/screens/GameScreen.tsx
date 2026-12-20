@@ -38,7 +38,8 @@ function formatCountdown(seconds: number): string {
 export function GameScreen() {
   const {
     mode, state, store, activeCustomGame, paused, togglePause,
-    moveFeedback, timeLeft, result, speedrunElapsedMs, speedrunStarted
+    moveFeedback, timeLeft, result, speedrunElapsedMs, speedrunStarted,
+    queenChaseHits, queenChaseRemainingMs
   } = useGame();
   const shouldAutoFlip = mode.kind === "two-player" && store.settings.autoFlip;
   const targetFlipped = shouldAutoFlip && state.turn === "b";
@@ -56,7 +57,9 @@ export function GameScreen() {
         ? "Custom coach"
         : "Stockfish coach";
   const statusDetail = mode.kind === "speedrun"
-    ? mode.category.kind === "knight-tour" || mode.category.kind === "piece-tour"
+    ? mode.category.kind === "queen-chase"
+      ? `${queenChaseHits} targets reached. Each target adds 3 seconds.`
+      : mode.category.kind === "knight-tour" || mode.category.kind === "piece-tour"
       ? `${pieceTourVisitedSquares(state, mode.category.kind === "piece-tour" ? mode.category.piece : "N").size} / 64 squares visited. ${speedrunStarted ? "Run in progress." : "Make the first move to start the clock."}`
       : `${speedrunStarted ? "Run in progress." : "Make the first move to start the clock."}`
     : moveFeedback
@@ -121,7 +124,11 @@ export function GameScreen() {
       </div>
       <div className="board-wrap">
         <Board flipped={flipped} />
-        {mode.kind === "speedrun" ? (
+        {mode.kind === "speedrun" && mode.category.kind === "queen-chase" ? (
+          <div className={`board-countdown speedrun ${queenChaseRemainingMs <= 3000 ? "low" : ""}`}>
+            {(queenChaseRemainingMs / 1000).toFixed(1)}s
+          </div>
+        ) : mode.kind === "speedrun" ? (
           <div className="board-countdown speedrun">
             {speedrunStarted ? formatElapsed(speedrunElapsedMs) : "0:00.00"}
           </div>

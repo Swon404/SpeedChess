@@ -49,7 +49,8 @@ export function Board({ flipped = false }: Props) {
     hint,
     lastMoveReplayNonce,
     moveFeedback,
-    clearMoveFeedback
+    clearMoveFeedback,
+    queenChaseTarget
   } = useGame();
   const theme = store.settings.theme;
   const pieceSet = store.settings.pieceSet;
@@ -208,6 +209,8 @@ export function Board({ flipped = false }: Props) {
               const isChecked = checkedKing && checkedKing.file === f && checkedKing.rank === r;
               const isHintFrom = hint && hint.from.file === f && hint.from.rank === r;
               const isHintTo = hint && hint.to.file === f && hint.to.rank === r;
+              const isQueenTarget =
+                queenChaseTarget?.file === f && queenChaseTarget.rank === r;
               const isKnightVisited = knightTourVisited?.has(`${f},${r}`);
               const isPortalW = wPortals.some((p) => p.file === f && p.rank === r);
               const isPortalB = bPortals.some((p) => p.file === f && p.rank === r);
@@ -231,7 +234,8 @@ export function Board({ flipped = false }: Props) {
                 isChecked ? "in-check" : "",
                 isHintFrom ? "hint-from" : "",
                 isHintTo ? "hint-to" : "",
-                isKnightVisited ? "knight-tour-visited" : ""
+                isKnightVisited ? "knight-tour-visited" : "",
+                isQueenTarget ? "queen-chase-target" : ""
               ].filter(Boolean).join(" ");
 
               // Slide animation vars on the destination square of the last move.

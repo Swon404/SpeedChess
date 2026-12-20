@@ -3,7 +3,12 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Piece } from "../components/Piece";
 import { boardHeight, boardWidth, cloneState, squareName, type Piece as PieceModel } from "../engine/board";
 import { makeMove } from "../engine/rules";
-import { speedrunCategoryLabel, type SpeedrunRecord } from "../engine/speedrun";
+import {
+  pieceTourVisitedSquares,
+  queenChaseTarget,
+  speedrunCategoryLabel,
+  type SpeedrunRecord
+} from "../engine/speedrun";
 
 function formatReplayTime(milliseconds: number): string {
   return `${(milliseconds / 1000).toFixed(2)}s`;
@@ -74,6 +79,20 @@ export function ReplayScreen() {
 
   const width = boardWidth(state);
   const height = boardHeight(state);
+  const visitedSquares = useMemo(() => {
+    if (run.category.kind === "knight-tour") {
+      return pieceTourVisitedSquares(state, "N");
+    }
+    if (run.category.kind === "piece-tour") {
+      return pieceTourVisitedSquares(state, run.category.piece);
+    }
+    return null;
+  }, [run.category, state]);
+  const replayTarget = run.category.kind === "queen-chase"
+    ? moveIndex === 0
+      ? queenChaseTarget(run.botSeed ?? 0, 0, { file: 3, rank: 3 })
+      : run.moves[moveIndex - 1].targetAfter ?? null
+    : null;
   return (
     <div className="screen replay-screen">
       <div className="topbar">
@@ -86,7 +105,15 @@ export function ReplayScreen() {
         className={`replay-board board-theme-${run.boardTheme ?? "neon"} piece-set-${run.pieceSet ?? "neon"}`}
         style={{ aspectRatio: `${width} / ${height}` }}
       >
-        <div className="replay-timer" role="timer">{formatReplayTime(displayTime)}</div>
+        <div className="replay-timer" role="timer">
+          {run.category.kind === "queen-chase"
+            ? `${(
+                moveIndex === 0
+                  ? 10000
+                  : run.moves[moveIndex - 1].timeAfterMs ?? 0
+              ) / 1000} s`
+            : formatReplayTime(displayTime)}
+        </div>
         {Array.from({ length: height * width }, (_, index) => {
           const rank = height - 1 - Math.floor(index / width);
           const file = index % width;
@@ -94,7 +121,14 @@ export function ReplayScreen() {
           return (
             <div
               key={`${file},${rank}`}
-              className={`square ${(rank + file) % 2 === 1 ? "light" : "dark"}`}
+              className={[
+                "square",
+                (rank + file) % 2 === 1 ? "light" : "dark",
+                visitedSquares?.has(`${file},${rank}`) ? "knight-tour-visited" : "",
+                replayTarget?.file === file && replayTarget.rank === rank
+                  ? "queen-chase-target"
+                  : ""
+              ].filter(Boolean).join(" ")}
               aria-label={squareName({ file, rank })}
             >
               {piece && (

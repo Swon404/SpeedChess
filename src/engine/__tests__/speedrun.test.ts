@@ -8,6 +8,7 @@ import {
   knightTourProgress,
   leaderboardFor,
   pieceTourVisitedSquares,
+  queenChaseTarget,
   speedrunCategoryKey,
   speedrunResult,
   startSpeedrunClock,
@@ -234,5 +235,21 @@ describe("speedrun foundations", () => {
     const checkmate = parseFEN("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1");
     expect(speedrunResult({ kind: "checkmate", botLevel: 5 }, checkmate))
       .toEqual({ kind: "speedrun-complete", winner: "w" });
+  });
+
+  it("ranks queen chase by longest survival time", () => {
+    const short = makeRun("short", 12000);
+    short.category = { kind: "queen-chase" };
+    const long = makeRun("long", 25000);
+    long.category = { kind: "queen-chase" };
+    expect(leaderboardFor([short, long], { kind: "queen-chase" }).map((run) => run.id))
+      .toEqual(["long", "short"]);
+  });
+
+  it("creates stable queen chase targets away from the queen", () => {
+    expect(queenChaseTarget(123, 0, { file: 3, rank: 3 }))
+      .toEqual(queenChaseTarget(123, 0, { file: 3, rank: 3 }));
+    expect(queenChaseTarget(123, 0, { file: 3, rank: 3 }))
+      .not.toEqual({ file: 3, rank: 3 });
   });
 });

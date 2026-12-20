@@ -1,5 +1,6 @@
 import { initialState, positionKey, type GameState, type Move, type Piece, type PieceType } from "./board";
 import { gameResult } from "./rules";
+import type { Square } from "./board";
 
 export type DefenderPieceType = Extract<PieceType, "N" | "B" | "R" | "Q">;
 export type TourPieceType = Extract<PieceType, "N" | "R" | "Q">;
@@ -9,11 +10,14 @@ export type SpeedrunCategory =
   | { kind: "pawn-solo" }
   | { kind: "pawn-army"; defender: DefenderPieceType; quantity: 1 | 2 | 3; botLevel: number }
   | { kind: "knight-tour" }
-  | { kind: "piece-tour"; piece: TourPieceType };
+  | { kind: "piece-tour"; piece: TourPieceType }
+  | { kind: "queen-chase" };
 
 export interface RecordedRunMove {
   move: Move;
   elapsedMs: number;
+  targetAfter?: Square;
+  timeAfterMs?: number;
 }
 
 export interface SpeedrunRecord {
@@ -29,6 +33,24 @@ export interface SpeedrunRecord {
   botSeed?: number;
   boardTheme?: "wood" | "blue" | "green" | "neon";
   pieceSet?: "classic" | "modern" | "neon";
+}
+
+export function queenChaseTarget(
+  seed: number,
+  targetIndex: number,
+  current: Square = { file: 3, rank: 3 }
+): Square {
+  let value = (seed ^ Math.imul(targetIndex + 1, 0x9e3779b9)) >>> 0;
+  value ^= value << 13;
+  value ^= value >>> 17;
+  value ^= value << 5;
+  let squareIndex = value % 63;
+  const currentIndex = current.rank * 8 + current.file;
+  if (squareIndex >= currentIndex) squareIndex++;
+  return {
+    file: squareIndex % 8,
+    rank: Math.floor(squareIndex / 8)
+  };
 }
 
 export type SpeedrunResult =
@@ -60,6 +82,11 @@ export function createSpeedrunState(category: SpeedrunCategory): GameState {
   if (category.kind === "checkmate") return initialState();
 
   const state = emptyChallengeState();
+  if (category.kind === "queen-chase") {
+    state.singlePlayer = true;
+    state.board[3][3] = { type: "Q", color: "w" };
+    return finalizePosition(state);
+  }
   if (category.kind === "pawn-solo") {
     state.singlePlayer = true;
     state.board[1][3] = { type: "P", color: "w" };
@@ -145,6 +172,7 @@ export function knightTourProgress(state: GameState): number {
 }
 
 export function speedrunResult(category: SpeedrunCategory, state: GameState): SpeedrunResult {
+  if (category.kind === "queen-chase") return { kind: "ongoing" };
   if (category.kind === "checkmate") {
     const result = gameResult(state);
     if (result.kind === "ongoing") return result;
@@ -189,6 +217,8 @@ export function speedrunCategoryKey(category: SpeedrunCategory): string {
       return "task:knight-tour";
     case "piece-tour":
       return `task:piece-tour-${category.piece}`;
+    case "queen-chase":
+      return "speedrun:queen-chase";
   }
 }
 
@@ -204,6 +234,8 @@ export function speedrunCategoryLabel(category: SpeedrunCategory): string {
       return "Knight Tour";
     case "piece-tour":
       return `${category.piece === "R" ? "Rook" : category.piece === "Q" ? "Queen" : "Knight"} Tour`;
+    case "queen-chase":
+      return "Queen Chase";
   }
 }
 
@@ -212,9 +244,14 @@ export function leaderboardFor(
   category: SpeedrunCategory
 ): SpeedrunRecord[] {
   const key = speedrunCategoryKey(category);
+  const descending = category.kind === "queen-chase";
   return runs
     .filter((run) => speedrunCategoryKey(run.category) === key)
-    .sort((a, b) => a.elapsedMs - b.elapsedMs || a.moveCount - b.moveCount);
+    .sort((a, b) =>
+      descending
+        ? b.elapsedMs - a.elapsedMs || b.moveCount - a.moveCount
+        : a.elapsedMs - b.elapsedMs || a.moveCount - b.moveCount
+    );
 }
 
 export interface SpeedrunClock {

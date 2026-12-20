@@ -766,6 +766,7 @@ function normalizeSpeedrunCategory(value: unknown): SpeedrunCategory | null {
     };
   }
   if (value.kind === "knight-tour") return { kind: "knight-tour" };
+  if (value.kind === "queen-chase") return { kind: "queen-chase" };
   if (
     value.kind === "piece-tour"
     && (value.piece === "N" || value.piece === "R" || value.piece === "Q")
@@ -783,7 +784,11 @@ function normalizeRecordedRunMove(value: unknown): RecordedRunMove | null {
   ) return null;
   return {
     move: value.move as RecordedRunMove["move"],
-    elapsedMs: value.elapsedMs
+    elapsedMs: value.elapsedMs,
+    targetAfter: isSquare(value.targetAfter) ? value.targetAfter : undefined,
+    timeAfterMs: typeof value.timeAfterMs === "number" && Number.isFinite(value.timeAfterMs)
+      ? Math.max(0, value.timeAfterMs)
+      : undefined
   };
 }
 
