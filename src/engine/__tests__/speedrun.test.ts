@@ -233,6 +233,18 @@ describe("speedrun foundations", () => {
     expect(move?.to).toEqual({ file: 5, rank: 4 });
   });
 
+  it("keeps speedrun bot searches inside their fast budget", async () => {
+    const started = performance.now();
+    const move = await chooseBotMove(initialState(), 20, {
+      allowExternal: false,
+      seed: 1,
+      fast: true,
+      maxThinkMs: 40
+    });
+    expect(move).not.toBeNull();
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
   it("completes a tour only after all board squares are visited", () => {
     const state = createSpeedrunState({ kind: "piece-tour", piece: "R" });
     for (let rank = 0; rank < 8; rank++) {

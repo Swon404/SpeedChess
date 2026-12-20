@@ -81,6 +81,8 @@ interface BotOptions {
   allowExternal?: boolean;
   seed?: number;
   forceLastPawnCapture?: boolean;
+  fast?: boolean;
+  maxThinkMs?: number;
 }
 
 /**
@@ -109,7 +111,7 @@ export async function chooseBotMove(state: GameState, level: number, opts?: BotO
     boardWidth(state) === 8 &&
     boardHeight(state) === 8;
 
-  if (canUseExternal && normalizedLevel >= 6) {
+  if (canUseExternal && normalizedLevel >= 6 && !opts?.fast) {
     try {
       const { stockfishBestMove } = await import("./bot/stockfish");
       const best = await stockfishBestMove(state, normalizedLevel);
@@ -134,7 +136,10 @@ export async function chooseBotMove(state: GameState, level: number, opts?: BotO
   const blunderChance = blunderChanceByLevel[normalizedLevel] ?? 0;
   const boardArea = boardWidth(state) * boardHeight(state);
   const depthCap = boardArea > 200 ? 1 : boardArea > 100 ? 2 : 4;
-  const depth = Math.min(depthCap, normalizedLevel <= 2 ? 1 : normalizedLevel <= 4 ? 2 : normalizedLevel <= 8 ? 3 : 4);
+  const normalDepth = Math.min(depthCap, normalizedLevel <= 2 ? 1 : normalizedLevel <= 4 ? 2 : normalizedLevel <= 8 ? 3 : 4);
+  const depth = opts?.fast
+    ? Math.min(normalDepth, normalizedLevel >= 10 ? 2 : 1)
+    : normalDepth;
 
   if (rng() < blunderChance) {
     const captures = moves.filter((m) => m.captured);
@@ -145,7 +150,12 @@ export async function chooseBotMove(state: GameState, level: number, opts?: BotO
   let best: Move | null = null;
   let bestScore = -Infinity;
   const ordered = orderCaptures(state, moves);
+  const deadline =
+    typeof performance !== "undefined" && opts?.maxThinkMs !== undefined
+      ? performance.now() + Math.max(1, opts.maxThinkMs)
+      : null;
   for (const m of ordered) {
+    if (deadline !== null && performance.now() >= deadline && best) break;
     const score = minimax(makeMove(state, m), depth - 1, -Infinity, Infinity, me);
     if (score > bestScore) {
       bestScore = score;

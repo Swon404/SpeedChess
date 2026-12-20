@@ -643,7 +643,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
           allowExternal: mode.kind === "bot" && !hasCustomPieces,
           seed: mode.kind === "speedrun" ? mode.botSeed : undefined,
           forceLastPawnCapture:
-            mode.kind === "speedrun" && mode.category.kind === "pawn-army"
+            mode.kind === "speedrun" && mode.category.kind === "pawn-army",
+          fast: mode.kind === "speedrun",
+          maxThinkMs: mode.kind === "speedrun" ? 120 : undefined
         });
         if (cancelled) return;
         if (move) {
