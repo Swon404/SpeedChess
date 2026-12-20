@@ -449,14 +449,14 @@ export function BoardDesignerScreen() {
   const hasMissingCustomPiece = squares.some((square) => square.type === "X1" && !customPieceFor(square.customPieceId));
 
   return (
-    <div className="screen">
+    <main className="screen setup-screen designer-screen">
       <div className="topbar">
         <Link to="/new">&#8592; Back</Link>
-        <span>Board Designer</span>
+        <h1 className="topbar-title">Board Designer</h1>
       </div>
 
       {store.settings.savedCustomGames.length > 0 && (
-        <section>
+        <section className="setup-section">
           <h3>Saved custom games</h3>
           <div className="difficulty">
             {store.settings.savedCustomGames.map((game) => (
@@ -775,6 +775,6 @@ export function BoardDesignerScreen() {
           </button>
         </div>
       </section>
-    </div>
+    </main>
   );
 }

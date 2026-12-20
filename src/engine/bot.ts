@@ -1,4 +1,4 @@
-import { boardHeight, boardWidth, customPieceDefFor, GameState, Move, Piece } from "./board";
+import { boardHeight, boardWidth, customPieceDefFor, type Color, GameState, Move, Piece } from "./board";
 import { allLegalMoves, inCheck, makeMove } from "./rules";
 
 const VALUES: Record<string, number> = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
@@ -12,7 +12,7 @@ function customPieceValueForDef(state: GameState, piece: Piece): number {
   return Math.max(250, Math.min(850, Math.round(stepPower + slidePower + leapPower)));
 }
 
-function materialScore(state: GameState, color: "w" | "b"): number {
+function materialScore(state: GameState, color: Color): number {
   let s = 0;
   for (const row of state.board) for (const p of row) {
     if (!p) continue;
@@ -48,7 +48,7 @@ function orderCaptures(_state: GameState, moves: Move[]): Move[] {
   });
 }
 
-function minimax(state: GameState, depth: number, alpha: number, beta: number, me: "w" | "b"): number {
+function minimax(state: GameState, depth: number, alpha: number, beta: number, me: Color): number {
   if (depth === 0) return state.variant === "antichess"
     ? -materialScore(state, me)
     : materialScore(state, me);

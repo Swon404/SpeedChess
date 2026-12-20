@@ -2,7 +2,7 @@ import {
   createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState
 } from "react";
 import {
-  Color, CustomPieceDef, GameState, Move, PieceType, Square, cloneState, initialState, pieceAt, positionKey
+  Color, CustomPieceDef, GameState, Move, PieceType, Square, cloneState, disappearingInitialState, doubleKingInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, waterInitialState, pieceAt, positionKey
 } from "./engine/board";
 import {
   forfeitMove, gameResult, inCheck, legalMovesFrom, makeMove
@@ -44,10 +44,16 @@ type Mode =
   | { kind: "two-player" }
   | { kind: "bot"; level: number }
   | { kind: "antichess"; level: number }
+  | { kind: "double-king"; level: number }
+  | { kind: "medusa"; level: number }
+  | { kind: "lava"; level: number }
+  | { kind: "water"; level: number }
+  | { kind: "disappearing"; level: number }
+  | { kind: "four-player" }
   | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; portalMax?: number }
   | { kind: "custom"; customPiece?: CustomPieceDef; opponent: "two-player" | { kind: "bot"; level: number } }
   | { kind: "speedrun"; category: SpeedrunCategory; botSeed: number };
-export interface Players { w: string; b: string; }
+export interface Players { w: string; b: string; r?: string; u?: string; }
 
 interface RatedMoveFeedback extends MoveFeedback {
   color: Color;
@@ -241,7 +247,7 @@ interface GameCtx {
 
 /** Returns the bot level if the mode is bot-driven (incl. portal+bot, custom+bot), else null. */
 function botLevelOf(m: Mode): number | null {
-  if (m.kind === "antichess") return m.level;
+  if (m.kind === "antichess" || m.kind === "double-king" || m.kind === "medusa" || m.kind === "lava" || m.kind === "water" || m.kind === "disappearing") return m.level;
   if (m.kind === "speedrun") {
     if (m.category.kind === "checkmate") return m.category.botLevel;
     if (m.category.kind === "pawn-army") return m.category.botLevel;
@@ -365,7 +371,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     for (let index = 0; index < historyLength; index++) {
       const entry = cache[index];
       if (!entry) continue;
-      grades[entry.color].push(entry.grade);
+      if (entry.color === "w" || entry.color === "b") {
+        grades[entry.color].push(entry.grade);
+      }
     }
     moveGradesRef.current = grades;
   }, []);
@@ -704,7 +712,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // Auto-record result when game ends
   const recordedRef = useRef<number>(-1);
   useEffect(() => {
-    if (mode.kind === "speedrun") return;
+    if (mode.kind === "speedrun" || mode.kind === "four-player") return;
     if (result.kind === "ongoing") return;
     if (recordedRef.current === stack.length) return;
     recordedRef.current = stack.length;
@@ -769,7 +777,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   // Persist active game
   useEffect(() => {
-    if (mode.kind === "speedrun") return;
+    if (mode.kind === "speedrun" || mode.kind === "four-player") return;
     if (!activeProfile) return;
     if (result.kind !== "ongoing") return;
     const updated = cloneStore(storeRef.current);
@@ -843,7 +851,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const moveIndex = state.history.length;
     const san = toSAN(state, move);
     const shouldRateMove =
-      mode.kind !== "speedrun" && mode.kind !== "antichess" && isHumanControlledColor(mode, mover);
+      mode.kind !== "speedrun" && mode.kind !== "antichess" && mode.kind !== "four-player" && isHumanControlledColor(mode, mover);
     if (shouldRateMove) {
       updateRatedMoveCache(moveIndex, pendingRatedMove(move, moveIndex + 1, san), moveIndex + 1);
     }
@@ -936,14 +944,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setMode(m);
     const defaultW = activeProfile?.name ?? "White";
     const defaultB =
-      m.kind === "bot"
+      m.kind === "bot" || m.kind === "antichess" || m.kind === "double-king" || m.kind === "medusa" || m.kind === "lava" || m.kind === "water" || m.kind === "disappearing"
         ? `Bot Lv ${m.level}`
         : m.kind === "portal" && typeof m.opponent !== "string" && m.opponent.kind === "bot"
           ? `Bot Lv ${m.opponent.level}`
           : m.kind === "custom" && typeof m.opponent !== "string" && m.opponent.kind === "bot"
             ? `Bot Lv ${m.opponent.level}`
             : "Player 2";
-    setPlayers({ w: p?.w ?? defaultW, b: p?.b ?? defaultB });
+    setPlayers({
+      w: p?.w ?? defaultW,
+      b: p?.b ?? defaultB,
+      r: p?.r ?? "Red",
+      u: p?.u ?? "Blue"
+    });
     // Build initial board state
     let base: GameState;
     if (opts?.customGame) {
@@ -961,6 +974,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
         base.portalCreators = { w: m.creator, b: m.creator };
         base.portalAdjacencyRule = false;
       }
+    } else if (m.kind === "double-king") {
+      base = doubleKingInitialState();
+    } else if (m.kind === "medusa") {
+      base = medusaInitialState();
+    } else if (m.kind === "lava") {
+      base = lavaInitialState();
+    } else if (m.kind === "water") {
+      base = waterInitialState();
+    } else if (m.kind === "disappearing") {
+      base = disappearingInitialState();
+    } else if (m.kind === "four-player") {
+      base = fourPlayerInitialState();
     } else if (m.kind === "portal") {
       base = portalInitialState(m.creator, m.portalMax ?? 2);
     } else {
@@ -1166,7 +1191,8 @@ function cloneStore(s: Store): Store {
 }
 
 function isHumanControlledColor(mode: Mode, color: Color): boolean {
-  if (mode.kind === "antichess") return color === "w";
+  if (mode.kind === "antichess" || mode.kind === "double-king" || mode.kind === "medusa" || mode.kind === "lava" || mode.kind === "water" || mode.kind === "disappearing") return color === "w";
+  if (mode.kind === "four-player") return true;
   if (mode.kind === "speedrun") return color === "w";
   if (mode.kind === "bot") return color === "w";
   if (mode.kind === "portal") {

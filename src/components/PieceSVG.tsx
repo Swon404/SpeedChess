@@ -9,7 +9,11 @@ interface PieceProps {
 // read clearly at small sizes on phones. White pieces are filled light with a
 // dark outline; black pieces are filled dark with a light outline.
 export function PieceSVG({ color, type }: PieceProps) {
-  const fill = color === "w" ? "#f8fafc" : "#1a1a1a";
+  const fill =
+    color === "w" ? "#f8fafc"
+      : color === "r" ? "#ef4444"
+        : color === "u" ? "#38bdf8"
+          : "#1a1a1a";
   const stroke = color === "w" ? "#1a1a1a" : "#f8fafc";
   const props = { fill, stroke, strokeWidth: 2.2, strokeLinejoin: "round" as const };
   return (
@@ -35,7 +39,7 @@ function Pawn({ fill, stroke, strokeWidth }: P) {
 }
 
 function Knight({ fill, stroke, strokeWidth, color }: P & { color: Color }) {
-  const dark = color === "w" ? "#1a1a1a" : "#f8fafc";
+  const dark = color === "w" || color === "r" || color === "u" ? "#1a1a1a" : "#f8fafc";
   return (
     <g fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
       <path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-7.5 8-21" />

@@ -13,7 +13,7 @@ export function SettingsScreen() {
   };
 
   return (
-    <div className="screen">
+    <main className="screen setup-screen settings-screen">
       <div className="topbar">
         <a
           href="#"
@@ -26,7 +26,10 @@ export function SettingsScreen() {
         </a>
         <Link to="/">⌂ Home</Link>
       </div>
-      <h2>⚙ Settings</h2>
+      <header className="setup-header">
+        <h1>⚙ Settings</h1>
+        <p>Personalize controls, sound, appearance, and game defaults.</p>
+      </header>
 
       <section>
         <h3>Timer per move (default)</h3>
@@ -46,6 +49,7 @@ export function SettingsScreen() {
           ]).map((v) => (
             <button
               key={v.key}
+              aria-pressed={v.key === s.animationSpeed}
               className={v.key === s.animationSpeed ? "pill active" : "pill"}
               onClick={() => updateSetting("animationSpeed", v.key)}
             >
@@ -61,6 +65,7 @@ export function SettingsScreen() {
         <div className="difficulty">
           {(["wood", "blue", "green", "neon"] as const).map((t) => (
             <button key={t}
+              aria-pressed={t === s.theme}
               className={t === s.theme ? "pill active" : "pill"}
               onClick={() => updateSetting("theme", t)}>{t}</button>
           ))}
@@ -76,6 +81,7 @@ export function SettingsScreen() {
             { key: "neon" as const, label: "Neon" }
           ]).map((t) => (
             <button key={t.key}
+              aria-pressed={t.key === s.pieceSet}
               className={t.key === s.pieceSet ? "pill active" : "pill"}
               onClick={() => updateSetting("pieceSet", t.key)}>{t.label}</button>
           ))}
@@ -93,6 +99,6 @@ export function SettingsScreen() {
         <label><input type="checkbox" checked={s.showMoveRatingPopup} onChange={(e) => updateSetting("showMoveRatingPopup", e.target.checked)} /> Show move rating popup</label>
         <label><input type="checkbox" checked={s.explodeOnCapture} onChange={(e) => updateSetting("explodeOnCapture", e.target.checked)} /> 💥 Explode pieces on capture</label>
       </section>
-    </div>
+    </main>
   );
 }

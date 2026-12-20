@@ -102,13 +102,21 @@ standard king-checkmate condition must not be added.
 - The extra king is blue.
 - A side loses only after both kings are defeated.
 - Castling is disabled.
+- Use an 8×10 board with one extra king-only row behind each standard army.
+- The blue king stands behind the original red king on the extra row.
+- Pawns promote on the new outermost edge.
+- When a king is checkmated, it is removed while the other king continues.
+- Both remaining kings must be safe on every legal move.
 
-### Rule still to finalize during implementation
+### Implemented behavior
 
-The transcript originally suggested that a checked king is removed, but
-Blaize did not select that option in the confirmation form. Default the
-design toward **one king being checkmated/defeated before it is removed**,
-then confirm the exact defeat interaction before coding it.
+- A checkmated king is removed immediately.
+- If the other king is still on the board, the checked player continues from
+  that turn with the remaining king.
+- If both kings are defeated, the opponent wins.
+- A move that leaves either remaining king in check is illegal.
+
+Status: implemented and tested.
 
 ### Engine
 
@@ -130,12 +138,8 @@ then confirm the exact defeat interaction before coding it.
 - Sliding movement cannot cross stone.
 - Normal movement of the Medusa still uses knight movement.
 
-### Still to verify
-
-Blaize’s earlier description called the Reducer single-use, while the final
-selection emphasized returning to the original square. The plan currently
-uses **reusable Medusa with return-after-capture**, pending one final
-single-use confirmation.
+Status: implemented as reusable. A capture returns Medusa, stones the victim
+square, and leaves the piece reusable.
 
 ## 5. Lava
 
@@ -157,6 +161,8 @@ Lava is a separate mode from Medusa.
 - Make move validation treat lava as land-blocked but path-transparent.
 - Ensure bot evaluation accounts for lava and self-sacrificing captures.
 
+Status: implemented and tested.
+
 ## 6. Water
 
 ### Confirmed rules
@@ -172,6 +178,8 @@ Lava is a separate mode from Medusa.
 
 - Draw a water marker and a visible 3/2/1 turn counter on affected squares.
 - Water behavior must be deterministic and saved in active games/replays.
+
+Status: implemented and tested.
 
 ## 7. Disappearing Squares
 
@@ -191,6 +199,8 @@ Lava is a separate mode from Medusa.
 - Show removed squares as visibly missing, not merely dark-highlighted.
 - Stop a move/category if no legal movement remains.
 
+Status: implemented and tested with deterministic empty-square removal.
+
 ## 8. Four-player chess
 
 ### First supported setup
@@ -201,15 +211,16 @@ Lava is a separate mode from Medusa.
   for this mode.
 - Support local pass-and-play before adding bots to every seat.
 
-### Later research
+### Implemented first version
 
-Before implementation, confirm whether Blaize wants:
-
-- Teams or every player independently
-- Standard clockwise turns
-- Scoring/capture points
-- King elimination versus immediate side removal
-- Pawn/promotion direction for every army
+- Local free-for-all play
+- Clockwise turn order: White, Blue, Black, Red
+- 14×14 cross board
+- Four directional pawn armies
+- A player with no legal move is eliminated
+- Eliminated armies lock in place and stop attacking
+- The last active player wins
+- Four-player bots are deferred
 
 ## Shared technical foundations
 
@@ -248,12 +259,13 @@ Before implementation, confirm whether Blaize wants:
 
 ### Other variants
 
-- [ ] Test two-king search and defeat.
-- [ ] Test Medusa return and stone blocking.
-- [ ] Test Lava capture return and destruction.
-- [ ] Test Water three-turn expiry.
-- [ ] Test disappeared-square crossings.
-- [ ] Test four-player turn rotation and elimination.
+- [x] Test two-king opening layout, check tracking, and defeat.
+- [x] Test Medusa return and stone blocking.
+- [x] Test Lava capture return and destruction.
+- [x] Test Water three-turn expiry.
+- [x] Test disappeared-square crossings.
+- [x] Test four-player board layout and turn rotation.
+- [x] Implement local elimination and last-player victory.
 
 ## Deferred
 
@@ -262,13 +274,6 @@ Before implementation, confirm whether Blaize wants:
 - Global variant leaderboards
 - Arbitrary player counts beyond four
 - Four-player bots
-
-## Final confirmations needed before coding later phases
-
-- Is Medusa single-use, or reusable after returning?
-- Should Double King remove a king on check, checkmate, or capture?
-- In Disappearing Squares, should the random choice avoid occupied squares?
-- Is four-player chess teams or free-for-all?
 
 ## Antichess rule references
 

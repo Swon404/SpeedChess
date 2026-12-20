@@ -544,11 +544,17 @@ export interface ActiveSession {
     | { kind: "two-player" }
     | { kind: "bot"; level: number }
     | { kind: "antichess"; level: number }
+    | { kind: "double-king"; level: number }
+    | { kind: "medusa"; level: number }
+    | { kind: "lava"; level: number }
+    | { kind: "water"; level: number }
+    | { kind: "disappearing"; level: number }
+    | { kind: "four-player" }
     | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; adjacencyRule?: boolean; portalMax?: number }
     | { kind: "custom"; customPiece?: CustomPieceDef; opponent: "two-player" | { kind: "bot"; level: number } };
 
   customGame?: SavedCustomGame | null;
-  players: { w: string; b: string };
+  players: { w: string; b: string; r?: string; u?: string };
   stack: GameState[]; // full history stack, so Undo still works
   timeLeft: number | null; // null === Infinity (timer off)
   savedAt: number;
@@ -566,8 +572,8 @@ function isSquare(value: unknown): value is { file: number; rank: number } {
     && Number.isInteger(value.rank);
 }
 
-function isColor(value: unknown): value is "w" | "b" {
-  return value === "w" || value === "b";
+function isColor(value: unknown): value is "w" | "b" | "r" | "u" {
+  return value === "w" || value === "b" || value === "r" || value === "u";
 }
 
 function isMove(value: unknown): boolean {
@@ -627,6 +633,37 @@ function normalizeGameState(value: unknown): GameState | null {
           && row.every((active) => typeof active === "boolean")
       )
     ) return null;
+    if (
+      value.eliminatedColors !== undefined
+      && (!Array.isArray(value.eliminatedColors) || !value.eliminatedColors.every(isColor))
+    ) return null;
+    if (
+      value.removedSquares !== undefined
+      && (!Array.isArray(value.removedSquares) || !value.removedSquares.every(isSquare))
+    ) return null;
+    if (
+      value.disappearanceSeed !== undefined
+      && (typeof value.disappearanceSeed !== "number" || !Number.isFinite(value.disappearanceSeed))
+    ) return null;
+    if (
+      value.waterSquares !== undefined
+      && (
+        !Array.isArray(value.waterSquares)
+        || !value.waterSquares.every((water) =>
+          isRecord(water)
+          && Number.isInteger(water.file)
+          && Number.isInteger(water.rank)
+          && typeof water.turnsLeft === "number"
+          && Number.isInteger(water.turnsLeft)
+          && water.turnsLeft >= 0
+          && water.turnsLeft <= 3
+        )
+      )
+    ) return null;
+    if (
+      value.lavaSquares !== undefined
+      && (!Array.isArray(value.lavaSquares) || !value.lavaSquares.every(isSquare))
+    ) return null;
     activeSquares = value.activeSquares as boolean[][];
   }
   for (let rank = 0; rank < board.length; rank++) {
@@ -641,6 +678,8 @@ function normalizeGameState(value: unknown): GameState | null {
         || !PIECE_TYPES.has(piece.type as PieceType)
         || !isColor(piece.color)
         || (piece.customId !== undefined && typeof piece.customId !== "string")
+        || (piece.kingId !== undefined && piece.kingId !== "red" && piece.kingId !== "blue")
+        || (piece.medusa !== undefined && typeof piece.medusa !== "boolean")
       ) return null;
       if (
         piece !== null
@@ -664,7 +703,20 @@ function normalizeGameState(value: unknown): GameState | null {
   if (value.enPassant !== null && !isSquare(value.enPassant)) return null;
   if (value.timedOutWinner !== undefined && !isColor(value.timedOutWinner)) return null;
   if (value.singlePlayer !== undefined && typeof value.singlePlayer !== "boolean") return null;
-  if (value.variant !== undefined && value.variant !== "antichess") return null;
+  if (
+    value.variant !== undefined
+    && value.variant !== "antichess"
+    && value.variant !== "double-king"
+    && value.variant !== "medusa"
+    && value.variant !== "lava"
+    && value.variant !== "water"
+    && value.variant !== "disappearing"
+    && value.variant !== "four-player"
+  ) return null;
+  if (
+    value.stoneSquares !== undefined
+    && (!Array.isArray(value.stoneSquares) || !value.stoneSquares.every(isSquare))
+  ) return null;
   if (value.customPiece !== undefined && !isCustomPieceDef(value.customPiece)) return null;
   if (
     value.customPieces !== undefined
@@ -705,9 +757,10 @@ function isActiveMode(value: unknown): value is ActiveSession["mode"] {
   if (value.kind === "bot") {
     return typeof value.level === "number" && Number.isFinite(value.level);
   }
-  if (value.kind === "antichess") {
+  if (value.kind === "antichess" || value.kind === "double-king" || value.kind === "medusa" || value.kind === "lava" || value.kind === "water" || value.kind === "disappearing") {
     return typeof value.level === "number" && Number.isFinite(value.level);
   }
+  if (value.kind === "four-player") return true;
   if (value.kind !== "portal" && value.kind !== "custom") return false;
   if (typeof value.opponent === "string") {
     if (value.opponent !== "two-player") return false;
@@ -736,6 +789,8 @@ export function loadActiveSession(): ActiveSession | null {
       || !isRecord(parsed.players)
       || typeof parsed.players.w !== "string"
       || typeof parsed.players.b !== "string"
+      || (parsed.players.r !== undefined && typeof parsed.players.r !== "string")
+      || (parsed.players.u !== undefined && typeof parsed.players.u !== "string")
       || !Array.isArray(parsed.stack)
       || parsed.stack.length === 0
       || (parsed.timeLeft !== null
@@ -754,7 +809,12 @@ export function loadActiveSession(): ActiveSession | null {
     return {
       mode: parsed.mode,
       customGame: normalizeSavedCustomGame(parsed.customGame),
-      players: { w: parsed.players.w, b: parsed.players.b },
+      players: {
+        w: parsed.players.w,
+        b: parsed.players.b,
+        r: parsed.players.r as string | undefined,
+        u: parsed.players.u as string | undefined
+      },
       stack: stack as GameState[],
       timeLeft: parsed.timeLeft === null
         ? null

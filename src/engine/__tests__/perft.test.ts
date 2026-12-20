@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { initialState, parseFEN } from "../board";
+import { disappearingInitialState, doubleKingInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, parseFEN, waterInitialState } from "../board";
 import { allLegalMoves, forfeitMove, gameResult, legalMovesFrom, makeMove } from "../rules";
 
 function perft(state: ReturnType<typeof initialState>, depth: number): number {
@@ -79,6 +79,245 @@ describe("timed out moves", () => {
       state.variant = "antichess";
       const kingMoves = legalMovesFrom(state, { file: 4, rank: 0 });
       expect(kingMoves.some((move) => move.isCastle)).toBe(false);
+    });
+  });
+
+  describe("double king", () => {
+    it("starts with red and blue kings on an 8x10 board", () => {
+      const state = doubleKingInitialState();
+      expect(state.board).toHaveLength(10);
+      expect(state.board.flat().filter(
+        (piece) => piece?.color === "w" && piece.type === "K"
+      )).toHaveLength(2);
+      expect(state.board[1][4]?.kingId).toBe("red");
+      expect(state.board[0][4]?.kingId).toBe("blue");
+    });
+
+    it("removes a checkmated king while preserving the other king", () => {
+      const state = {
+        ...initialState(),
+        board: Array.from({ length: 8 }, () => Array(8).fill(null))
+      };
+      state.variant = "double-king";
+      state.castling = { wK: false, wQ: false, bK: false, bQ: false };
+      state.board[0][0] = { type: "K", color: "w", kingId: "blue" };
+      state.board[3][0] = { type: "P", color: "w" };
+      state.board[7][0] = { type: "K", color: "w", kingId: "red" };
+      state.board[5][1] = { type: "K", color: "b", kingId: "blue" };
+      state.board[6][7] = { type: "Q", color: "b" };
+      state.turn = "b";
+      state.positionKeys = [];
+
+      const next = makeMove(state, {
+        from: { file: 7, rank: 6 },
+        to: { file: 0, rank: 6 },
+        piece: "Q",
+        color: "b",
+        san: "Qa2"
+      });
+      expect(gameResult(next).kind).toBe("ongoing");
+      expect(next.board.flat().filter(
+        (piece) => piece?.color === "w" && piece.type === "K"
+      )).toHaveLength(1);
+    });
+  });
+
+  describe("medusa", () => {
+    it("starts with Medusa knights", () => {
+      const state = medusaInitialState();
+      expect(state.board.flat().filter((piece) => piece?.medusa)).toHaveLength(4);
+    });
+
+    it("returns after capture and turns the victim square to stone", () => {
+      const state = medusaInitialState();
+      state.board[2][2] = { type: "P", color: "b" };
+      const move = legalMovesFrom(state, { file: 1, rank: 0 }).find(
+        (candidate) => candidate.to.file === 2 && candidate.to.rank === 2
+      );
+      expect(move).toBeDefined();
+      const next = makeMove(state, move!);
+      expect(next.board[0][1]?.medusa).toBe(true);
+      expect(next.board[2][2]).toBeNull();
+      expect(next.stoneSquares).toContainEqual({ file: 2, rank: 2 });
+    });
+
+    it("lets knights jump over stone but blocks a slider path", () => {
+      const state = medusaInitialState();
+      state.board = Array.from({ length: 8 }, () => Array(8).fill(null));
+      state.board[0][4] = { type: "K", color: "w" };
+      state.board[7][4] = { type: "K", color: "b" };
+      state.board[0][0] = { type: "R", color: "w" };
+      state.board[0][1] = { type: "N", color: "w", medusa: true };
+      state.stoneSquares = [{ file: 2, rank: 0 }];
+      expect(legalMovesFrom(state, { file: 0, rank: 0 })
+        .some((move) => move.to.file === 3 && move.to.rank === 0)).toBe(false);
+      expect(legalMovesFrom(state, { file: 1, rank: 0 })
+        .some((move) => move.to.file === 2 && move.to.rank === 2)).toBe(true);
+    });
+  });
+
+  describe("lava", () => {
+    it("returns after capture and creates lava at the victim square", () => {
+      const state = lavaInitialState();
+      state.board[2][3] = { type: "P", color: "b" };
+      const next = makeMove(state, {
+        from: { file: 4, rank: 1 },
+        to: { file: 3, rank: 2 },
+        piece: "P",
+        color: "w",
+        captured: "P"
+      });
+      expect(next.board[1][4]?.type).toBe("P");
+      expect(next.lavaSquares).toContainEqual({ file: 3, rank: 2 });
+    });
+
+    it("destroys a piece that lands on existing lava", () => {
+      const state = lavaInitialState();
+      state.lavaSquares = [{ file: 4, rank: 2 }];
+      const next = makeMove(state, {
+        from: { file: 4, rank: 1 },
+        to: { file: 4, rank: 2 },
+        piece: "P",
+        color: "w"
+      });
+      expect(next.board[2][4]).toBeNull();
+      expect(next.board[1][4]).toBeNull();
+    });
+
+    it("allows a slider to cross lava but not a stone", () => {
+      const state = lavaInitialState();
+      state.board = Array.from({ length: 8 }, () => Array(8).fill(null));
+      state.board[0][4] = { type: "K", color: "w" };
+      state.board[7][4] = { type: "K", color: "b" };
+      state.board[0][0] = { type: "R", color: "w" };
+      state.lavaSquares = [{ file: 2, rank: 0 }];
+      expect(legalMovesFrom(state, { file: 0, rank: 0 })
+        .some((move) => move.to.file === 3 && move.to.rank === 0)).toBe(true);
+    });
+  });
+
+  describe("water", () => {
+    it("creates water for a landing piece and removes it after three waiting turns", () => {
+      let state = waterInitialState();
+      state = makeMove(state, {
+        from: { file: 4, rank: 1 },
+        to: { file: 4, rank: 2 },
+        piece: "P",
+        color: "w"
+      });
+      expect(state.waterSquares).toContainEqual({ file: 4, rank: 2, turnsLeft: 3 });
+      state.turn = "w";
+      state = makeMove(state, {
+        from: { file: 3, rank: 1 },
+        to: { file: 3, rank: 2 },
+        piece: "P",
+        color: "w"
+      });
+      expect(state.waterSquares?.find(
+        (water) => water.file === 4 && water.rank === 2
+      )?.turnsLeft).toBe(2);
+      state.turn = "w";
+      state = makeMove(state, {
+        from: { file: 2, rank: 1 },
+        to: { file: 2, rank: 2 },
+        piece: "P",
+        color: "w"
+      });
+      state.turn = "w";
+      state = makeMove(state, {
+        from: { file: 1, rank: 1 },
+        to: { file: 1, rank: 2 },
+        piece: "P",
+        color: "w"
+      });
+      expect(state.board[2][4]).toBeNull();
+    });
+
+    it("dries source water immediately when its piece moves", () => {
+      let state = waterInitialState();
+      state = makeMove(state, {
+        from: { file: 4, rank: 1 },
+        to: { file: 4, rank: 2 },
+        piece: "P",
+        color: "w"
+      });
+      state.turn = "w";
+      state = makeMove(state, {
+        from: { file: 4, rank: 2 },
+        to: { file: 4, rank: 3 },
+        piece: "P",
+        color: "w"
+      });
+      expect(state.waterSquares).not.toContainEqual(
+        expect.objectContaining({ file: 4, rank: 2 })
+      );
+      expect(state.waterSquares).toContainEqual({ file: 4, rank: 3, turnsLeft: 3 });
+    });
+  });
+
+  describe("disappearing squares", () => {
+    it("removes one deterministic empty square after each move", () => {
+      const state = disappearingInitialState(42);
+      const next = makeMove(state, {
+        from: { file: 4, rank: 1 },
+        to: { file: 4, rank: 3 },
+        piece: "P",
+        color: "w"
+      });
+      expect(next.removedSquares).toHaveLength(1);
+      expect(next.board[next.removedSquares![0].rank][next.removedSquares![0].file])
+        .toBeNull();
+      const nextAgain = makeMove(disappearingInitialState(42), {
+        from: { file: 4, rank: 1 },
+        to: { file: 4, rank: 3 },
+        piece: "P",
+        color: "w"
+      });
+      expect(nextAgain.removedSquares).toEqual(next.removedSquares);
+    });
+
+    it("blocks sliders from entering a disappeared square while knights still move", () => {
+      const state = disappearingInitialState(1);
+      state.board = Array.from({ length: 8 }, () => Array(8).fill(null));
+      state.board[0][4] = { type: "K", color: "w" };
+      state.board[7][4] = { type: "K", color: "b" };
+      state.board[0][0] = { type: "R", color: "w" };
+      state.board[0][1] = { type: "N", color: "w" };
+      state.removedSquares = [{ file: 2, rank: 0 }];
+      expect(legalMovesFrom(state, { file: 0, rank: 0 })
+        .some((move) => move.to.file === 3 && move.to.rank === 0)).toBe(false);
+      expect(legalMovesFrom(state, { file: 1, rank: 0 })
+        .some((move) => move.to.file === 2 && move.to.rank === 2)).toBe(true);
+    });
+  });
+
+  describe("four-player chess", () => {
+    it("starts four armies on a 14x14 cross board", () => {
+      const state = fourPlayerInitialState();
+      expect(state.board).toHaveLength(14);
+      expect(state.activeSquares?.[0][0]).toBe(false);
+      expect(state.activeSquares?.[5][5]).toBe(true);
+      for (const color of ["w", "b", "r", "u"] as const) {
+        expect(state.board.flat().filter(
+          (piece) => piece?.color === color && piece.type === "K"
+        )).toHaveLength(1);
+      }
+    });
+
+    it("rotates clockwise and supports sideways pawn directions", () => {
+      const state = fourPlayerInitialState();
+      const whiteMove = legalMovesFrom(state, { file: 7, rank: 1 })
+        .find((move) => move.to.rank === 3);
+      expect(whiteMove).toBeDefined();
+      const next = makeMove(state, whiteMove!);
+      expect(next.turn).toBe("u");
+
+      next.turn = "u";
+      const blueMove = legalMovesFrom(next, { file: 1, rank: 7 })
+        .find((move) => move.to.file === 3);
+      expect(blueMove).toBeDefined();
+      const afterBlue = makeMove(next, blueMove!);
+      expect(afterBlue.turn).toBe("b");
     });
   });
 });

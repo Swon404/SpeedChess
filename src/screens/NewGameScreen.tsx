@@ -5,7 +5,7 @@ import type { PieceType } from "../engine/board";
 import { useGame } from "../GameContext";
 import { deleteCustomGame, type SavedCustomGame } from "../engine/storage";
 
-type Kind = "two-player" | "bot" | "antichess" | "portal" | "custom";
+type Kind = "two-player" | "bot" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player" | "portal" | "custom";
 
 export function NewGameScreen() {
   const nav = useNavigate();
@@ -18,6 +18,8 @@ export function NewGameScreen() {
   const [timerValid, setTimerValid] = useState(true);
   const [whiteName, setWhiteName] = useState<string>(activeProfile?.name ?? "");
   const [blackName, setBlackName] = useState<string>("");
+  const [redName, setRedName] = useState<string>("");
+  const [blueName, setBlueName] = useState<string>("");
 
   // Portal Chess sub-options
   const [portalCreator, setPortalCreator] = useState<PieceType>(store.settings.portalCreatorDefault);
@@ -37,7 +39,7 @@ export function NewGameScreen() {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const maxLevel = kind === "bot" || kind === "antichess" ? 20 : 10;
+  const maxLevel = kind === "bot" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? 20 : 10;
   useEffect(() => {
     if (level > maxLevel) setLevel(maxLevel);
   }, [level, maxLevel]);
@@ -80,6 +82,21 @@ export function NewGameScreen() {
       newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
     } else if (kind === "antichess") {
       newGame({ kind: "antichess", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+    } else if (kind === "double-king") {
+      newGame({ kind: "double-king", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+    } else if (kind === "medusa") {
+      newGame({ kind: "medusa", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+    } else if (kind === "lava") {
+      newGame({ kind: "lava", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+    } else if (kind === "water") {
+      newGame({ kind: "water", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+    } else if (kind === "disappearing") {
+      newGame({ kind: "disappearing", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+    } else if (kind === "four-player") {
+      const b = ensureProfile(blackName || "Black");
+      const r = ensureProfile(redName || "Red");
+      const u = ensureProfile(blueName || "Blue");
+      newGame({ kind: "four-player" }, { w, b, r, u }, timerOptions);
     } else if (kind === "portal") {
       if (portalOpponentKind === "two-player") {
         const b = ensureProfile(blackName || "Player 2");
@@ -114,40 +131,70 @@ export function NewGameScreen() {
 
   const showBlackName =
     kind === "two-player" ||
+    kind === "four-player" ||
     (kind === "portal" && portalOpponentKind === "two-player") ||
     (kind === "custom" && customOpponent === "two-player");
   const showLevel =
     kind === "bot" ||
     kind === "antichess" ||
+    kind === "double-king" ||
+    kind === "medusa" ||
+    kind === "lava" ||
+    kind === "water" ||
+    kind === "disappearing" ||
     (kind === "portal" && portalOpponentKind === "bot") ||
     (kind === "custom" && customOpponent === "bot");
 
   return (
-    <div className="screen">
+    <main className="screen setup-screen">
       <div className="topbar">
         <Link to="/">&#8592; Home</Link>
         <Link to="/settings">&#9881; Settings</Link>
       </div>
-      <h2>New Game</h2>
+      <header className="setup-header">
+        <h1>New Game</h1>
+        <p>Choose a mode, players, difficulty, and timer.</p>
+      </header>
 
       {/* Mode selector */}
-      <section>
-        <h3>Mode</h3>
-        <label><input type="radio" checked={kind === "bot"} onChange={() => setKind("bot")} /> Play the bot</label>
-        <label><input type="radio" checked={kind === "antichess"} onChange={() => setKind("antichess")} /> Antichess / Giveaway</label>
-        <label><input type="radio" checked={kind === "two-player"} onChange={() => setKind("two-player")} /> Two players (pass &amp; play)</label>
-        <label><input type="radio" checked={kind === "portal"} onChange={() => setKind("portal")} /> &#127760; Portal Chess</label>
-        <label><input type="radio" checked={kind === "custom"} onChange={() => setKind("custom")} /> &#127918; Custom Game</label>
-      </section>
+      <fieldset className="setup-section">
+        <legend>Mode</legend>
+        <div className="mode-card-grid">
+          {([
+            ["bot", "Play the bot", "Play against a selected difficulty"],
+            ["antichess", "Antichess", "Lose every piece to win"],
+            ["double-king", "Double King", "Defeat both red and blue kings"],
+            ["medusa", "Medusa", "Knights turn captured squares to stone"],
+            ["lava", "Lava", "Every capture leaves a deadly lava square"],
+            ["water", "Water Chess", "Move within three turns or disappear"],
+            ["disappearing", "Disappearing Squares", "A random square vanishes each move"],
+            ["four-player", "Four-player", "Clockwise local free-for-all on a 14×14 cross board"],
+            ["two-player", "Two players", "Pass-and-play on one device"],
+            ["portal", "Portal Chess", "Create and use portals"],
+            ["custom", "Custom Game", "Use your designed board"]
+          ] as const).map(([value, label, description]) => (
+            <label key={value} className={`mode-card${kind === value ? " selected" : ""}`}>
+              <input
+                type="radio"
+                name="game-mode"
+                checked={kind === value}
+                onChange={() => setKind(value)}
+              />
+              <strong>{label}</strong>
+              <small>{description}</small>
+            </label>
+          ))}
+        </div>
+      </fieldset>
 
       {/* Portal sub-options */}
       {kind === "portal" && (
         <>
-          <section>
-            <h3>Portal opponent</h3>
+          <fieldset className="setup-section">
+            <legend>Portal opponent</legend>
             <label><input type="radio" checked={portalOpponentKind === "bot"} onChange={() => setPortalOpponentKind("bot")} /> Play the bot</label>
             <label><input type="radio" checked={portalOpponentKind === "two-player"} onChange={() => setPortalOpponentKind("two-player")} /> Two players</label>
-          </section>
+          </fieldset>
           <section>
             <h3>Nominated piece (creates portals)</h3>
             <div className="difficulty">
@@ -260,6 +307,34 @@ export function NewGameScreen() {
               ))}
             </div>
           )}
+
+          {kind === "four-player" && (
+            <section>
+              <h3>Other players</h3>
+              <label>
+                Red player
+                <input
+                  className="name-input"
+                  type="text"
+                  placeholder="Red"
+                  value={redName}
+                  onChange={(event) => setRedName(event.target.value)}
+                  maxLength={24}
+                />
+              </label>
+              <label>
+                Blue player
+                <input
+                  className="name-input"
+                  type="text"
+                  placeholder="Blue"
+                  value={blueName}
+                  onChange={(event) => setBlueName(event.target.value)}
+                  maxLength={24}
+                />
+              </label>
+            </section>
+          )}
           <p className="hint">New names are saved as profiles so stats track over time.</p>
         </section>
       )}
@@ -268,7 +343,7 @@ export function NewGameScreen() {
       {showLevel && (
         <section>
           <h3>Bot difficulty</h3>
-          {kind === "bot" || kind === "antichess" ? (
+          {kind === "bot" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? (
             <div className="bot-level-groups">
               <div className="bot-level-group">
                 <div className="bot-level-label">Learn</div>
@@ -308,7 +383,9 @@ export function NewGameScreen() {
         <p className="hint">If time runs out, that move is forfeited and the opponent plays.</p>
       </section>
 
-      <button className="primary" onClick={start} disabled={!timerValid}>Start game</button>
-    </div>
+      <div className="setup-action-bar">
+        <button className="primary" onClick={start} disabled={!timerValid}>Start game</button>
+      </div>
+    </main>
   );
 }

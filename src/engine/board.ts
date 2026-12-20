@@ -1,7 +1,7 @@
 // Core types for the chess engine.
 // Board is an 8x8 array indexed [rank 0..7][file 0..7] where rank 0 is white's back rank.
 
-export type Color = "w" | "b";
+export type Color = "w" | "b" | "r" | "u";
 export type PieceType = "P" | "N" | "B" | "R" | "Q" | "K" | "X1";
 
 export type AnimalId =
@@ -30,9 +30,14 @@ export interface Piece {
   type: PieceType;
   color: Color;
   customId?: string;
+  kingId?: "red" | "blue";
+  medusa?: boolean;
 }
 
 export type Square = { file: number; rank: number };
+export interface WaterState extends Square {
+  turnsLeft: number;
+}
 
 export interface Move {
   from: Square;
@@ -61,7 +66,13 @@ export interface GameState {
   board: (Piece | null)[][];
   /** Active square mask. Undefined means every coordinate is playable. */
   activeSquares?: boolean[][];
-  variant?: "antichess";
+  variant?: "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player";
+  stoneSquares?: Square[];
+  lavaSquares?: Square[];
+  waterSquares?: WaterState[];
+  removedSquares?: Square[];
+  disappearanceSeed?: number;
+  eliminatedColors?: Color[];
   turn: Color;
   castling: CastlingRights;
   enPassant: Square | null;
@@ -129,6 +140,22 @@ export function isPlayableSquare(state: GameState, s: Square): boolean {
   return inBounds(s, state);
 }
 
+export function isStoneSquare(state: GameState, s: Square): boolean {
+  return Boolean(state.stoneSquares?.some((square) => sqEq(square, s)));
+}
+
+export function isLavaSquare(state: GameState, s: Square): boolean {
+  return Boolean(state.lavaSquares?.some((square) => sqEq(square, s)));
+}
+
+export function waterAt(state: GameState, s: Square): WaterState | undefined {
+  return state.waterSquares?.find((water) => sqEq(water, s));
+}
+
+export function isRemovedSquare(state: GameState, s: Square): boolean {
+  return Boolean(state.removedSquares?.some((square) => sqEq(square, s)));
+}
+
 export function squareName(s: Square): string {
   return `${FILES[s.file] ?? "?"}${s.rank + 1}`;
 }
@@ -161,6 +188,12 @@ export function cloneState(s: GameState): GameState {
     board: cloneBoard(s.board),
     activeSquares: s.activeSquares?.map((row) => row.slice()),
     variant: s.variant,
+    stoneSquares: s.stoneSquares?.map((square) => ({ ...square })),
+    lavaSquares: s.lavaSquares?.map((square) => ({ ...square })),
+    waterSquares: s.waterSquares?.map((water) => ({ ...water })),
+    removedSquares: s.removedSquares?.map((square) => ({ ...square })),
+    disappearanceSeed: s.disappearanceSeed,
+    eliminatedColors: s.eliminatedColors?.slice(),
     turn: s.turn,
     castling: { ...s.castling },
     enPassant: s.enPassant ? { ...s.enPassant } : null,
@@ -199,6 +232,7 @@ export function initialState(): GameState {
     empty[6][f] = { type: "P", color: "b" };
     empty[7][f] = { type: back[f], color: "b" };
   }
+
   const state: GameState = {
     board: empty,
     turn: "w",
@@ -212,6 +246,129 @@ export function initialState(): GameState {
   };
   state.positionKeys.push(positionKey(state));
   return state;
+}
+
+export function doubleKingInitialState(): GameState {
+  const state: GameState = {
+    board: Array.from({ length: 10 }, () => Array<Piece | null>(8).fill(null)),
+    turn: "w",
+    castling: { wK: false, wQ: false, bK: false, bQ: false },
+    enPassant: null,
+    halfmove: 0,
+    fullmove: 1,
+    history: [],
+    forfeits: [],
+    positionKeys: [],
+    variant: "double-king"
+  };
+  const back: PieceType[] = ["R", "N", "B", "Q", "K", "B", "N", "R"];
+  for (let file = 0; file < 8; file++) {
+    state.board[1][file] = {
+      type: back[file],
+      color: "w",
+      kingId: back[file] === "K" ? "red" : undefined
+    };
+    state.board[2][file] = { type: "P", color: "w" };
+    state.board[7][file] = { type: "P", color: "b" };
+    state.board[8][file] = {
+      type: back[file],
+      color: "b",
+      kingId: back[file] === "K" ? "red" : undefined
+    };
+  }
+
+  state.board[0][4] = { type: "K", color: "w", kingId: "blue" };
+  state.board[9][4] = { type: "K", color: "b", kingId: "blue" };
+  state.positionKeys.push(positionKey(state));
+  return state;
+}
+
+export function medusaInitialState(): GameState {
+  const state = initialState();
+  state.variant = "medusa";
+  for (const row of state.board) {
+    for (const piece of row) {
+      if (piece?.type === "N") piece.medusa = true;
+    }
+  }
+  state.positionKeys = [positionKey(state)];
+  return state;
+}
+
+export function lavaInitialState(): GameState {
+  const state = initialState();
+  state.variant = "lava";
+  state.lavaSquares = [];
+  state.positionKeys = [positionKey(state)];
+  return state;
+}
+
+export function waterInitialState(): GameState {
+  const state = initialState();
+  state.variant = "water";
+  state.waterSquares = [];
+  state.positionKeys = [positionKey(state)];
+  return state;
+}
+
+export function disappearingInitialState(seed = Date.now() >>> 0): GameState {
+  const state = initialState();
+  state.variant = "disappearing";
+  state.removedSquares = [];
+  state.disappearanceSeed = seed;
+  state.positionKeys = [positionKey(state)];
+  return state;
+}
+
+export const FOUR_PLAYER_ORDER: Color[] = ["w", "u", "b", "r"];
+
+export function fourPlayerInitialState(): GameState {
+  const state: GameState = {
+    board: Array.from({ length: 14 }, () => Array<Piece | null>(14).fill(null)),
+    activeSquares: Array.from({ length: 14 }, (_, rank) =>
+      Array.from({ length: 14 }, (_, file) =>
+        (rank >= 3 && rank <= 10) || (file >= 3 && file <= 10)
+      )
+    ),
+    turn: "w",
+    castling: { wK: false, wQ: false, bK: false, bQ: false },
+    enPassant: null,
+    halfmove: 0,
+    fullmove: 1,
+    history: [],
+    forfeits: [],
+    positionKeys: [],
+    variant: "four-player",
+    eliminatedColors: []
+  };
+  const southBack: PieceType[] = ["R", "N", "B", "Q", "K", "B", "N", "R"];
+  for (let index = 0; index < 8; index++) {
+    const file = 3 + index;
+    state.board[0][file] = { type: southBack[index], color: "w" };
+    state.board[1][file] = { type: "P", color: "w" };
+    state.board[13][file] = { type: southBack[index], color: "b" };
+    state.board[12][file] = { type: "P", color: "b" };
+
+    const rank = 3 + index;
+    state.board[rank][0] = { type: southBack[index], color: "u" };
+    state.board[rank][1] = { type: "P", color: "u" };
+    state.board[rank][13] = { type: southBack[index], color: "r" };
+    state.board[rank][12] = { type: "P", color: "r" };
+  }
+  state.positionKeys.push(positionKey(state));
+  return state;
+}
+
+export function kingsOf(state: GameState, color: Color): Square[] {
+  const kings: Square[] = [];
+  for (let rank = 0; rank < boardHeight(state); rank++) {
+    for (let file = 0; file < boardWidth(state); file++) {
+      if (state.board[rank]?.[file]?.type === "K" && state.board[rank][file]?.color === color) {
+        kings.push({ file, rank });
+      }
+    }
+  }
+  return kings;
 }
 
 /**
@@ -231,11 +388,28 @@ export function positionKey(s: GameState): string {
         b += "[#]";
         continue;
       }
+      if (isStoneSquare(s, { file: f, rank: r })) {
+        b += "[x]";
+        continue;
+      }
+      if (isLavaSquare(s, { file: f, rank: r })) {
+        b += "[~]";
+        continue;
+      }
+      if (isRemovedSquare(s, { file: f, rank: r })) {
+        b += "[x]";
+        continue;
+      }
+      const water = waterAt(s, { file: f, rank: r });
+      if (water) b += `[w${water.turnsLeft}]`;
       if (!p) {
         b += "[.]";
         continue;
       }
-      const colorType = p.color === "w" ? p.type : p.type.toLowerCase();
+      const colorType =
+        p.color === "w" ? p.type
+          : p.color === "b" ? p.type.toLowerCase()
+            : `${p.color}${p.type}`;
       b += p.type === "X1"
         ? `[${colorType}:${p.customId ?? "legacy"}]`
         : `[${colorType}]`;
@@ -267,7 +441,10 @@ export function pieceAt(state: GameState, sq: Square): Piece | null {
 }
 
 export function opposite(c: Color): Color {
-  return c === "w" ? "b" : "w";
+  if (c === "w") return "b";
+  if (c === "b") return "w";
+  if (c === "r") return "u";
+  return "r";
 }
 
 /**

@@ -82,6 +82,23 @@ button {
   cursor: pointer;
 }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #7dd3fc;
+  outline-offset: 3px;
+}
+
+.difficulty button,
+.menu-btn {
+  min-height: 44px;
+}
+
+.topbar-title {
+  margin: 0;
+  font-size: 1rem;
+}
 button.primary {
   background: var(--accent);
   color: #111;
@@ -98,6 +115,104 @@ a { color: var(--accent); text-decoration: none; }
   padding: 16px;
   padding-top: max(16px, env(safe-area-inset-top, 0px));
   padding-bottom: env(safe-area-inset-bottom, 16px);
+}
+
+.setup-screen {
+  max-width: 720px;
+}
+
+.setup-header {
+  margin: 6px 0 20px;
+}
+
+.setup-header h1 {
+  margin: 0;
+  font-size: 2rem;
+}
+
+.setup-header p {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.setup-section,
+fieldset.setup-section {
+  min-width: 0;
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.58);
+}
+
+.setup-screen > section {
+  padding: 16px;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.42);
+}
+
+.setup-screen > section h3,
+.setup-screen > section h2 {
+  margin-top: 0;
+}
+
+.setup-section legend {
+  padding: 0 6px;
+  color: var(--text);
+  font-size: 1.12rem;
+  font-weight: 800;
+}
+
+.mode-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mode-card {
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 13px;
+  border: 1px solid #475569;
+  border-radius: 12px;
+  cursor: pointer;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.mode-card:hover {
+  border-color: #7dd3fc;
+}
+
+.mode-card.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px rgba(251, 191, 36, 0.25);
+}
+
+.mode-card input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mode-card small {
+  color: var(--muted);
+}
+
+.setup-action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 40;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(transparent, var(--bg) 28%);
+}
+
+.setup-action-bar .primary {
+  width: 100%;
+  min-height: 48px;
 }
 
 .startup-error {
@@ -204,6 +319,20 @@ section label { display: block; margin: 6px 0; }
 .board-row { display: flex; flex: 1; }
 /* On mobile, force a minimum 40px cell so large boards scroll rather than squish */
 @media (max-width: 640px) {
+  .mode-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .setup-section,
+  .setup-screen > section {
+    padding: 13px;
+  }
+
+  .learn-grid,
+  .challenge-grid {
+    grid-template-columns: repeat(5, minmax(44px, 1fr));
+  }
+
   .board {
     min-width: calc(var(--file-count, 8) * 40px);
     min-height: calc(var(--rank-count, 8) * 40px);
@@ -455,6 +584,8 @@ section label { display: block; margin: 6px 0; }
 }
 .piece-glyph.piece-w { color: #fff; text-shadow: 0 1px 0 #000, 0 0 2px #000; }
 .piece-glyph.piece-b { color: #111; text-shadow: 0 1px 0 rgba(255,255,255,0.4); }
+.piece-glyph.piece-r { color: #ef4444; text-shadow: 0 1px 0 #7f1d1d; }
+.piece-glyph.piece-u { color: #38bdf8; text-shadow: 0 1px 0 #075985; }
 
 .piece-svg {
   display: flex;
@@ -471,6 +602,8 @@ section label { display: block; margin: 6px 0; }
 }
 .piece-set-neon .piece-svg.piece-w { filter: drop-shadow(0 0 6px #00e5ff) drop-shadow(0 0 14px #00e5ff); }
 .piece-set-neon .piece-svg.piece-b { filter: drop-shadow(0 0 6px #ff4fa3) drop-shadow(0 0 14px #ff4fa3); }
+.piece-set-neon .piece-svg.piece-r { filter: drop-shadow(0 0 6px #ef4444) drop-shadow(0 0 14px #ef4444); }
+.piece-set-neon .piece-svg.piece-u { filter: drop-shadow(0 0 6px #38bdf8) drop-shadow(0 0 14px #38bdf8); }
 
 .piece-mc {
   position: relative;
@@ -661,6 +794,15 @@ section label { display: block; margin: 6px 0; }
   white-space: nowrap;
 }
 .clock-side.active { border-color: var(--accent); }
+.four-player-clock {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1;
+}
+.clock-side.player-r { border-left: 4px solid #ef4444; }
+.clock-side.player-u { border-left: 4px solid #38bdf8; }
+.clock-side.eliminated { opacity: 0.42; filter: grayscale(1); }
 .clock-side strong { font-variant-numeric: tabular-nums; font-size: 1.1rem; }
 .clock-side strong.low { color: #ef4444; animation: check-pulse 900ms ease-in-out infinite; }
 .timer-badge {
@@ -1379,6 +1521,85 @@ section label { display: block; margin: 6px 0; }
 }
 .queen-chase-marker span { font-size: 1.25rem; }
 .queen-chase-marker small { font-size: 0.5rem; }
+.piece-wrap.king-red,
+.piece-wrap.king-blue {
+  border-radius: 50%;
+}
+.piece-wrap.king-red { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.85); }
+.piece-wrap.king-blue { box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.9); }
+.king-id {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 0.58rem;
+  font-weight: 900;
+  color: white;
+}
+.king-id.red { background: #dc2626; }
+.king-id.blue { background: #0284c7; }
+.medusa-id {
+  position: absolute;
+  left: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #047857;
+  color: white;
+  font-size: 0.58rem;
+  font-weight: 900;
+}
+.board-stone-square {
+  background:
+    radial-gradient(circle at 35% 30%, #94a3b8 0 15%, transparent 16%),
+    radial-gradient(circle at 65% 65%, #64748b 0 18%, transparent 19%),
+    #334155;
+  color: #e2e8f0;
+}
+.board-stone-square span {
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
+}
+.board-lava-square {
+  background:
+    radial-gradient(circle at 35% 30%, #f97316 0 15%, transparent 16%),
+    radial-gradient(circle at 65% 65%, #dc2626 0 22%, transparent 23%),
+    linear-gradient(135deg, #7f1d1d, #451a03);
+  color: white;
+}
+.board-lava-square span {
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7));
+}
+.board-removed-square {
+  background: transparent;
+  border: 1px dashed rgba(148, 163, 184, 0.2);
+  opacity: 0.15;
+}
+.square.water-square {
+  box-shadow: inset 0 0 0 4px rgba(56, 189, 248, 0.72);
+  background-image: linear-gradient(180deg, rgba(56, 189, 248, 0.32), rgba(14, 116, 144, 0.2));
+}
+.water-counter {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #0369a1;
+  color: white;
+  font-size: 0.65rem;
+  font-weight: 900;
+}
 .queen-target-banner {
   position: absolute;
   z-index: 32;

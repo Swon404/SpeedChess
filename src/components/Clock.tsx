@@ -1,4 +1,5 @@
 import { useGame } from "../GameContext";
+import { FOUR_PLAYER_ORDER } from "../engine/board";
 
 const TIMER_OPTIONS = [0, 10, 30, 60, 120] as const;
 
@@ -16,6 +17,7 @@ export function Clock() {
   };
 
   const label = off ? "⏱ off" : `⏱ ${current}s`;
+  const fourPlayer = state.variant === "four-player";
 
   const renderBadge = (isMyTurn: boolean) => {
     if (off) return null;
@@ -29,14 +31,36 @@ export function Clock() {
       <button className={`timer-control ${off ? "off" : "on"}`} onClick={cycleTimer} title="Tap to change timer per move">
         {label}
       </button>
-      <div className={`clock-side ${state.turn === "w" ? "active" : ""}`}>
+      {!fourPlayer && <><div className={`clock-side ${state.turn === "w" ? "active" : ""}`}>
         <span>♙ {players.w}</span>
         {renderBadge(state.turn === "w")}
       </div>
       <div className={`clock-side ${state.turn === "b" ? "active" : ""}`}>
         <span>♟ {players.b}</span>
         {renderBadge(state.turn === "b")}
-      </div>
+      </div></>}
+      {fourPlayer && (
+        <div className="four-player-clock">
+          {FOUR_PLAYER_ORDER.map((color) => {
+            const names = {
+              w: players.w,
+              b: players.b,
+              r: players.r ?? "Red",
+              u: players.u ?? "Blue"
+            };
+            const eliminated = state.eliminatedColors?.includes(color);
+            return (
+              <div
+                key={color}
+                className={`clock-side player-${color} ${state.turn === color ? "active" : ""} ${eliminated ? "eliminated" : ""}`}
+              >
+                <span>{names[color]}</span>
+                {eliminated ? <span className="timer-badge idle">Out</span> : renderBadge(state.turn === color)}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

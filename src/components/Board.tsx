@@ -1,6 +1,6 @@
 import { CSSProperties, useLayoutEffect, useMemo, useState } from "react";
-import { boardHeight, boardWidth, Move, Piece as PieceT, Square, squareName } from "../engine/board";
-import { allLegalMoves, findKing, inCheck } from "../engine/rules";
+import { boardHeight, boardWidth, isLavaSquare, isRemovedSquare, isStoneSquare, Move, Piece as PieceT, Square, squareName, waterAt, type Color } from "../engine/board";
+import { allLegalMoves, checkedKings } from "../engine/rules";
 import { playSound } from "../engine/sound";
 import { useGame } from "../GameContext";
 import { customPieceDefFor } from "../engine/board";
@@ -33,7 +33,7 @@ interface Props {
 interface PendingPromo {
   from: Square;
   to: Square;
-  color: "w" | "b";
+  color: Color;
 }
 
 export function Board({ flipped = false }: Props) {
@@ -95,9 +95,9 @@ export function Board({ flipped = false }: Props) {
   const lastMove = state.history[state.history.length - 1];
   // Include replay nonce so "Replay" re-mounts animated pieces and restarts keyframes.
   const moveAnimIndex = state.history.length + lastMoveReplayNonce;
-  const checkedKing = result.kind === "ongoing" && state.variant !== "antichess" && inCheck(state, state.turn)
-    ? findKing(state, state.turn)
-    : null;
+  const checkedKingSquares = result.kind === "ongoing" && state.variant !== "antichess"
+    ? checkedKings(state, state.turn)
+    : [];
   const wPortals = state.portals?.w ?? [];
   const bPortals = state.portals?.b ?? [];
   const rotateBlackForFixedBoard =
@@ -106,7 +106,7 @@ export function Board({ flipped = false }: Props) {
     store.settings.rotateBlackPiecesFixedBoard;
   const showThreats = store.settings.showThreats;
   const legalCaptureTargets = useMemo(() => {
-    if (!showThreats) return { w: new Set<string>(), b: new Set<string>() };
+    if (!showThreats || state.variant === "four-player") return { w: new Set<string>(), b: new Set<string>() };
     const whiteTargets = new Set(
       allLegalMoves({ ...state, turn: "w" })
         .filter((move) => Boolean(move.captured))
@@ -202,6 +202,23 @@ export function Board({ flipped = false }: Props) {
               if (state.activeSquares && !state.activeSquares[r]?.[f]) {
                 return <div key={f} className="square board-shape-hole" aria-hidden="true" />;
               }
+              if (isStoneSquare(state, sq)) {
+                return (
+                  <div key={f} className="square board-stone-square" aria-label={`${squareName(sq)} stone`}>
+                    <span aria-hidden="true">🪨</span>
+                  </div>
+                );
+              }
+              if (isLavaSquare(state, sq)) {
+                return (
+                  <div key={f} className="square board-lava-square" aria-label={`${squareName(sq)} lava`}>
+                    <span aria-hidden="true">🔥</span>
+                  </div>
+                );
+              }
+              if (isRemovedSquare(state, sq)) {
+                return <div key={f} className="square board-removed-square" aria-label={`${squareName(sq)} disappeared`} />;
+              }
               const isLight = (r + f) % 2 === 1;
               const isSelected = selected && selected.file === f && selected.rank === r;
               const legal = isLegalTarget(legalFromSelected, sq);
@@ -209,16 +226,20 @@ export function Board({ flipped = false }: Props) {
               const isLastTo = lastMove && lastMove.to.file === f && lastMove.to.rank === r && f >= 0;
               const isLastTeleport =
                 lastMove && lastMove.portalTo && lastMove.portalTo.file === f && lastMove.portalTo.rank === r;
-              const isChecked = checkedKing && checkedKing.file === f && checkedKing.rank === r;
+              const isChecked = checkedKingSquares.some(
+                (king) => king.file === f && king.rank === r
+              );
               const isHintFrom = hint && hint.from.file === f && hint.from.rank === r;
               const isHintTo = hint && hint.to.file === f && hint.to.rank === r;
               const isQueenTarget =
                 queenChaseTarget?.file === f && queenChaseTarget.rank === r;
+              const water = waterAt(state, sq);
               const isKnightVisited = knightTourVisited?.has(`${f},${r}`);
               const isPortalW = wPortals.some((p) => p.file === f && p.rank === r);
               const isPortalB = bPortals.some((p) => p.file === f && p.rank === r);
               const isThreatened =
                 !!piece &&
+                state.variant !== "four-player" &&
                 store.settings.showThreats &&
                 legalCaptureTargets[piece.color === "w" ? "b" : "w"].has(squareKey(sq));
               const slideEnd = lastMove?.portalTo ?? lastMove?.to;
@@ -238,7 +259,8 @@ export function Board({ flipped = false }: Props) {
                 isHintFrom ? "hint-from" : "",
                 isHintTo ? "hint-to" : "",
                 isKnightVisited ? "knight-tour-visited" : "",
-                isQueenTarget ? "queen-chase-target" : ""
+                isQueenTarget ? "queen-chase-target" : "",
+                water ? "water-square" : ""
               ].filter(Boolean).join(" ");
 
               // Slide animation vars on the destination square of the last move.
@@ -261,7 +283,9 @@ export function Board({ flipped = false }: Props) {
                 slideKey = `slide-${moveAnimIndex}`;
               }
               const capturedColor =
-                lastMove?.color === "w" ? "b" : "w";
+                state.variant === "four-player"
+                  ? null
+                  : lastMove?.color === "w" ? "b" : "w";
               const showCapturedGhost =
                 isLastTo &&
                 isAnimatingLastMove &&
@@ -288,7 +312,7 @@ export function Board({ flipped = false }: Props) {
                     </span>
                   )}
                   {isThreatened && <span className="threat-marker" aria-hidden="true">!</span>}
-                  {showCapturedGhost && lastMove?.captured && (
+                  {showCapturedGhost && capturedColor && lastMove?.captured && (
                     <span className="captured-ghost" aria-hidden="true">
                       <Piece
                         color={capturedColor}
@@ -304,8 +328,8 @@ export function Board({ flipped = false }: Props) {
                       key={slideKey}
                       className={
                         slideKey && isAnimatingLastMove
-                          ? "piece-wrap piece-sliding"
-                          : "piece-wrap"
+                          ? `piece-wrap piece-sliding${piece.kingId ? ` king-${piece.kingId}` : ""}`
+                          : `piece-wrap${piece.kingId ? ` king-${piece.kingId}` : ""}`
                       }
                       style={slideStyle}
                     >
@@ -316,6 +340,19 @@ export function Board({ flipped = false }: Props) {
                         rotate={rotateBlackForFixedBoard && piece.color === "b"}
                         customPieceDef={customPieceDefFor(state, piece)}
                       />
+                      {piece.kingId && (
+                        <span className={`king-id ${piece.kingId}`} aria-label={`${piece.kingId} king`}>
+                          {piece.kingId === "red" ? "R" : "B"}
+                        </span>
+                      )}
+                      {water && (
+                        <span className="water-counter" aria-label={`${water.turnsLeft} water turns remaining`}>
+                          {water.turnsLeft}
+                        </span>
+                      )}
+                      {piece.medusa && (
+                        <span className="medusa-id" aria-label="Medusa piece">M</span>
+                      )}
                     </span>
                   )}
                   {isLastTo && showCaptureBoom && lastMove?.captured && !lastMove?.isEnPassant && (

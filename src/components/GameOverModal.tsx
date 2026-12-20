@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { summarizeMoveGrades } from "../engine/performance";
 import { useGame } from "../GameContext";
 import { speedrunCategoryLabel } from "../engine/speedrun";
+import type { Color } from "../engine/board";
 
 export function GameOverModal() {
   const {
@@ -18,6 +19,12 @@ export function GameOverModal() {
   }, [result.kind, state.history.length === 0]);
 
   if (result.kind === "ongoing") return null;
+
+  const playerName = (color: Color): string =>
+    color === "w" ? players.w
+      : color === "b" ? players.b
+        : color === "r" ? players.r ?? "Red"
+          : players.u ?? "Blue";
 
   let title = "";
   let subtitle = "";
@@ -36,7 +43,7 @@ export function GameOverModal() {
       : "This attempt was not added to the leaderboard.";
     emoji = "↺";
   } else if (result.kind === "checkmate" || result.kind === "timeout") {
-    const winnerName = result.winner === "w" ? players.w : players.b;
+    const winnerName = playerName(result.winner);
     const loserName = result.winner === "w" ? players.b : players.w;
     title = result.kind === "checkmate" ? "Checkmate!" : "Time's up!";
     subtitle = result.kind === "checkmate"
@@ -44,7 +51,7 @@ export function GameOverModal() {
       : `${loserName} ran out of time while in check. ${winnerName} wins.`;
     emoji = "🏆";
   } else if (result.kind === "antichess") {
-    const winnerName = result.winner === "w" ? players.w : players.b;
+    const winnerName = playerName(result.winner);
     title = "Antichess complete!";
     subtitle = `${winnerName} wins by giving away every piece or becoming unable to move.`;
     emoji = "🏁";
@@ -175,17 +182,27 @@ export function GameOverModal() {
                   )}>
                     Rematch
                   </button>
-                  <button onClick={() => newGame(
+                  {mode.kind !== "four-player" && <button onClick={() => newGame(
                     mode.kind === "bot"
                       ? { kind: "bot", level: mode.level }
                       : mode.kind === "antichess"
                         ? { kind: "antichess", level: mode.level }
+                        : mode.kind === "double-king"
+                          ? { kind: "double-king", level: mode.level }
+                          : mode.kind === "medusa"
+                            ? { kind: "medusa", level: mode.level }
+                            : mode.kind === "lava"
+                              ? { kind: "lava", level: mode.level }
+                              : mode.kind === "water"
+                                ? { kind: "water", level: mode.level }
+                                : mode.kind === "disappearing"
+                                  ? { kind: "disappearing", level: mode.level }
                       : { kind: "two-player" },
                     { w: players.b, b: players.w },
                     activeCustomGame ? { customGame: activeCustomGame } : undefined
                   )}>
                     Swap sides
-                  </button>
+                  </button>}
                 </>
               )}
               <button onClick={() => setDismissed(true)}>

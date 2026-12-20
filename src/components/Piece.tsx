@@ -4,7 +4,9 @@ import { PieceSVG } from "./PieceSVG";
 
 const GLYPH: Record<string, string> = {
   wK: "\u2654", wQ: "\u2655", wR: "\u2656", wB: "\u2657", wN: "\u2658", wP: "\u2659",
-  bK: "\u265A", bQ: "\u265B", bR: "\u265C", bB: "\u265D", bN: "\u265E", bP: "\u265F"
+  bK: "\u265A", bQ: "\u265B", bR: "\u265C", bB: "\u265D", bN: "\u265E", bP: "\u265F",
+  rK: "\u265A", rQ: "\u265B", rR: "\u265C", rB: "\u265D", rN: "\u265E", rP: "\u265F",
+  uK: "\u265A", uQ: "\u265B", uR: "\u265C", uB: "\u265D", uN: "\u265E", uP: "\u265F"
 };
 
 const ANIMAL_EMOJI: Record<string, string> = {

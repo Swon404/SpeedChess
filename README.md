@@ -36,3 +36,5 @@ Pushed to `main` → GitHub Pages via `.github/workflows/deploy.yml`. Update `ba
 - Custom-piece framework (planned)
 - Custom-shaped board masks in the board designer
 - Antichess / Giveaway mode with compulsory captures and capturable kings
+- Double King mode with red/blue kings on an 8×10 board
+- Four-player free-for-all on a 14×14 cross board

@@ -93,22 +93,24 @@ export function SpeedrunsScreen() {
   };
 
   return (
-    <div className="screen speedrun-screen">
+    <main className="screen setup-screen speedrun-screen">
       <div className="topbar">
         <Link to="/">← Home</Link>
         <Link to="/leaderboard">All stats</Link>
       </div>
-      <h2>⏱ Speedruns</h2>
-      <p className="tagline">Make your first move to start the clock. Finish as fast as possible.</p>
+      <header className="setup-header">
+        <h1>⏱ Speedruns</h1>
+        <p>Make your first move to start the clock. Finish as fast as possible.</p>
+      </header>
 
       <section>
         <h3>Challenge</h3>
         <div className="difficulty">
-          <button className={kind === "checkmate" ? "pill active" : "pill"} onClick={() => setKind("checkmate")}>Checkmate</button>
-          <button className={kind === "pawn-solo" ? "pill active" : "pill"} onClick={() => setKind("pawn-solo")}>Solo pawn</button>
-          <button className={kind === "pawn-army" ? "pill active" : "pill"} onClick={() => setKind("pawn-army")}>Pawn army</button>
-          <button className={kind === "piece-tour" ? "pill active" : "pill"} onClick={() => setKind("piece-tour")}>Piece tour</button>
-          <button className={kind === "queen-chase" ? "pill active" : "pill"} onClick={() => setKind("queen-chase")}>Queen Chase</button>
+          <button aria-pressed={kind === "checkmate"} className={kind === "checkmate" ? "pill active" : "pill"} onClick={() => setKind("checkmate")}>Checkmate</button>
+          <button aria-pressed={kind === "pawn-solo"} className={kind === "pawn-solo" ? "pill active" : "pill"} onClick={() => setKind("pawn-solo")}>Solo pawn</button>
+          <button aria-pressed={kind === "pawn-army"} className={kind === "pawn-army" ? "pill active" : "pill"} onClick={() => setKind("pawn-army")}>Pawn army</button>
+          <button aria-pressed={kind === "piece-tour"} className={kind === "piece-tour" ? "pill active" : "pill"} onClick={() => setKind("piece-tour")}>Piece tour</button>
+          <button aria-pressed={kind === "queen-chase"} className={kind === "queen-chase" ? "pill active" : "pill"} onClick={() => setKind("queen-chase")}>Queen Chase</button>
         </div>
       </section>
 
@@ -119,6 +121,7 @@ export function SpeedrunsScreen() {
             {Array.from({ length: 20 }, (_, index) => index + 1).map((level) => (
               <button
                 key={level}
+                aria-pressed={level === botLevel}
                 className={level === botLevel ? "pill active" : "pill"}
                 onClick={() => setBotLevel(level)}
               >
@@ -142,6 +145,7 @@ export function SpeedrunsScreen() {
               ] as const).map(([piece, label]) => (
                 <button
                   key={piece}
+                  aria-pressed={piece === defender}
                   className={piece === defender ? "pill active" : "pill"}
                   onClick={() => setDefender(piece)}
                 >
@@ -156,6 +160,7 @@ export function SpeedrunsScreen() {
               {([1, 2, 3] as const).map((count) => (
                 <button
                   key={count}
+                  aria-pressed={count === quantity}
                   className={count === quantity ? "pill active" : "pill"}
                   onClick={() => setQuantity(count)}
                 >
@@ -170,6 +175,7 @@ export function SpeedrunsScreen() {
               {Array.from({ length: 20 }, (_, index) => index + 1).map((level) => (
                 <button
                   key={level}
+                  aria-pressed={level === pawnBotLevel}
                   className={level === pawnBotLevel ? "pill active" : "pill"}
                   onClick={() => setPawnBotLevel(level)}
                 >
@@ -192,6 +198,7 @@ export function SpeedrunsScreen() {
             ] as const).map(([piece, label]) => (
               <button
                 key={piece}
+                aria-pressed={piece === tourPiece}
                 className={piece === tourPiece ? "pill active" : "pill"}
                 onClick={() => setTourPiece(piece)}
               >
@@ -227,7 +234,9 @@ export function SpeedrunsScreen() {
                   : "Checkmate the bot from the standard starting position."}
         </span>
       </div>
-      <button className="primary full-width" onClick={start}>Start speedrun</button>
+      <div className="setup-action-bar">
+        <button className="primary full-width" onClick={start}>Start speedrun</button>
+      </div>
 
       <section>
         <h3>Leaderboard · {speedrunCategoryLabel(category)}</h3>
@@ -251,6 +260,6 @@ export function SpeedrunsScreen() {
           </ol>
         )}
       </section>
-    </div>
+    </main>
   );
 }

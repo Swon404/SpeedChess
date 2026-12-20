@@ -13,19 +13,30 @@ export function Controls() {
     clearHint,
     paused,
     togglePause,
-    replayLastMove
+    replayLastMove,
+    players
   } = useGame();
   const speedrun = mode.kind === "speedrun";
   const checkNow = result.kind === "ongoing" && state.variant !== "antichess" && inCheck(state, state.turn);
+  const currentPlayer =
+    state.turn === "w" ? players.w
+      : state.turn === "b" ? players.b
+        : state.turn === "r" ? players.r ?? "Red"
+          : players.u ?? "Blue";
   const statusText =
     result.kind === "ongoing"
       ? paused
         ? "⏸ Paused"
         : checkNow
-          ? `Check — ${state.turn === "w" ? "White" : "Black"} to move`
-          : `${state.turn === "w" ? "White" : "Black"} to move`
+          ? `Check — ${currentPlayer} to move`
+          : `${currentPlayer} to move`
       : result.kind === "checkmate"
-      ? `Checkmate — ${result.winner === "w" ? "White" : "Black"} wins`
+      ? `Checkmate — ${
+          result.winner === "w" ? players.w
+            : result.winner === "b" ? players.b
+              : result.winner === "r" ? players.r ?? "Red"
+                : players.u ?? "Blue"
+        } wins`
       : result.kind === "antichess"
       ? `${result.winner === "w" ? "White" : "Black"} wins Antichess`
       : result.kind === "timeout"
