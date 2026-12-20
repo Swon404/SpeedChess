@@ -7,6 +7,7 @@ import { GameOverModal } from "../components/GameOverModal";
 import { MoveList } from "../components/MoveList";
 import { useGame } from "../GameContext";
 import { pieceTourVisitedSquares } from "../engine/speedrun";
+import { squareName } from "../engine/board";
 
 function slideDurationMs(speed: "normal" | "slow" | "very-slow", isMobile: boolean): number {
   if (isMobile) {
@@ -39,7 +40,7 @@ export function GameScreen() {
   const {
     mode, state, store, activeCustomGame, paused, togglePause,
     moveFeedback, timeLeft, result, speedrunElapsedMs, speedrunStarted,
-    queenChaseHits, queenChaseRemainingMs
+    queenChaseHits, queenChaseRemainingMs, queenChaseTarget
   } = useGame();
   const shouldAutoFlip = mode.kind === "two-player" && store.settings.autoFlip;
   const targetFlipped = shouldAutoFlip && state.turn === "b";
@@ -120,7 +121,13 @@ export function GameScreen() {
       {mode.kind !== "speedrun" && <Clock />}
       <div className="game-status-line" role="status" aria-live="polite">
         <strong>{coachLabel}</strong>
-        <span>{statusDetail}</span>
+        <span>
+          {mode.kind === "speedrun"
+            && mode.category.kind === "queen-chase"
+            && queenChaseTarget
+            ? `Target: ${squareName(queenChaseTarget)} · ${statusDetail}`
+            : statusDetail}
+        </span>
       </div>
       <div className="board-wrap">
         <Board flipped={flipped} />

@@ -278,6 +278,11 @@ export function Board({ flipped = false }: Props) {
                       aria-hidden="true"
                     />
                   )}
+                  {isQueenTarget && (
+                    <span className="queen-chase-marker" aria-hidden="true">
+                      TARGET
+                    </span>
+                  )}
                   {isThreatened && <span className="threat-marker" aria-hidden="true">!</span>}
                   {showCapturedGhost && lastMove?.captured && (
                     <span className="captured-ghost" aria-hidden="true">
