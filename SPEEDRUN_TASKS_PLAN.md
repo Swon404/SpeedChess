@@ -105,33 +105,33 @@
 - [x] Add category-specific leaderboard views.
 - [x] Add a recent-run list through the category leaderboard.
 - [x] Add replay buttons.
-- [ ] Extend player stats for completed runs.
+- [x] Extend player stats for completed runs.
 
 ## Phase 8 — Fair-play and timing rules
 
-- [ ] Continue the stopwatch during bot thinking.
-- [ ] Prevent Pause from providing a leaderboard advantage.
-- [ ] Exclude aborted runs from leaderboards.
-- [ ] Keep board animation non-blocking.
-- [ ] Reject impossible or illegal challenge setups.
-- [ ] Show category details on every leaderboard row.
+- [x] Continue the stopwatch during bot thinking.
+- [x] Prevent Pause from providing a leaderboard advantage.
+- [x] Exclude aborted runs from leaderboards.
+- [x] Keep board animation non-blocking.
+- [x] Reject impossible or illegal challenge setups.
+- [x] Show category details on every leaderboard row.
 
 ## Phase 9 — Testing
 
-- [ ] Test stopwatch start and stop.
-- [ ] Test challenge completion conditions.
-- [ ] Test Checkmate Speedrun results.
-- [ ] Test every defender type.
-- [ ] Test defender quantities 1–3.
-- [ ] Test Solo Pawn promotion.
-- [ ] Test Knight Tour completion.
-- [ ] Test instant repeated movement.
-- [ ] Test deterministic bot replay.
-- [ ] Test leaderboard ordering.
-- [ ] Test storage migration.
-- [ ] Test malformed run recovery.
-- [ ] Run the full test suite.
-- [ ] Run the production build.
+- [x] Test stopwatch start and stop.
+- [x] Test challenge completion conditions.
+- [x] Test Checkmate Speedrun results.
+- [x] Test every defender type.
+- [x] Test defender quantities 1–3.
+- [x] Test Solo Pawn promotion.
+- [x] Test Piece Tour completion.
+- [x] Test instant repeated movement.
+- [x] Test deterministic bot replay.
+- [x] Test leaderboard ordering.
+- [x] Test storage migration.
+- [x] Test malformed run recovery.
+- [x] Run the full test suite.
+- [x] Run the production build.
 
 ## Phase 10 — Explicitly deferred
 

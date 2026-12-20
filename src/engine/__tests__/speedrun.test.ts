@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { initialState } from "../board";
+import { initialState, parseFEN } from "../board";
 import { chooseBotMove } from "../bot";
 import { makeMove } from "../rules";
 import {
+  speedrunElapsedMs,
   createSpeedrunState,
   knightTourProgress,
   leaderboardFor,
   pieceTourVisitedSquares,
   speedrunCategoryKey,
   speedrunResult,
-  speedrunElapsedMs,
   startSpeedrunClock,
   stopSpeedrunClock,
   type SpeedrunRecord
@@ -188,5 +188,51 @@ describe("speedrun foundations", () => {
     expect(pieceTourVisitedSquares(state, "R")).toEqual(
       new Set(["0,0", "0,1", "0,2", "0,3", "0,4"])
     );
+  });
+
+  it("creates every supported pawn army defender combination", () => {
+    for (const defender of ["N", "B", "R", "Q"] as const) {
+      for (const quantity of [1, 2, 3] as const) {
+        const state = createSpeedrunState({
+          kind: "pawn-army",
+          defender,
+          quantity,
+          botLevel: 1
+        });
+        const defenders = state.board
+          .flat()
+          .filter((piece) => piece?.color === "b" && piece.type === defender);
+        expect(defenders).toHaveLength(quantity);
+      }
+    }
+  });
+
+  it("fails a pawn challenge when every pawn is lost", () => {
+    const state = createSpeedrunState({ kind: "pawn-solo" });
+    state.board[1][3] = null;
+    expect(speedrunResult({ kind: "pawn-solo" }, state).kind)
+      .toBe("speedrun-failed");
+  });
+
+  it("completes a tour only after all board squares are visited", () => {
+    const state = createSpeedrunState({ kind: "piece-tour", piece: "R" });
+    for (let rank = 0; rank < 8; rank++) {
+      for (let file = 0; file < 8; file++) {
+        state.history.push({
+          from: { file: 0, rank: 0 },
+          to: { file, rank },
+          piece: "R",
+          color: "w"
+        });
+      }
+    }
+    expect(speedrunResult({ kind: "piece-tour", piece: "R" }, state).kind)
+      .toBe("speedrun-complete");
+  });
+
+  it("completes checkmate speedrun only when white wins by mate", () => {
+    const checkmate = parseFEN("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1");
+    expect(speedrunResult({ kind: "checkmate", botLevel: 5 }, checkmate))
+      .toEqual({ kind: "speedrun-complete", winner: "w" });
   });
 });

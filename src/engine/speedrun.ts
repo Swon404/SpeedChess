@@ -1,4 +1,5 @@
 import { initialState, positionKey, type GameState, type Move, type Piece, type PieceType } from "./board";
+import { gameResult } from "./rules";
 
 export type DefenderPieceType = Extract<PieceType, "N" | "B" | "R" | "Q">;
 export type TourPieceType = Extract<PieceType, "N" | "R" | "Q">;
@@ -108,14 +109,25 @@ export function pieceTourVisitedSquares(state: GameState, piece: TourPieceType):
   for (const move of state.history) {
     if (move.color === "w" && move.piece === piece) {
       if (piece === "R" || piece === "Q") {
-        const fileStep = Math.sign(move.to.file - move.from.file);
-        const rankStep = Math.sign(move.to.rank - move.from.rank);
+        const fileDelta = move.to.file - move.from.file;
+        const rankDelta = move.to.rank - move.from.rank;
+        const isStraight = fileDelta === 0 || rankDelta === 0;
+        const isDiagonal = Math.abs(fileDelta) === Math.abs(rankDelta);
+        const fileStep = Math.sign(fileDelta);
+        const rankStep = Math.sign(rankDelta);
         let file = move.from.file + fileStep;
         let rank = move.from.rank + rankStep;
-        while (file !== move.to.file || rank !== move.to.rank) {
+        let distance = 1;
+        while (
+          (isStraight || isDiagonal)
+          && (fileStep !== 0 || rankStep !== 0)
+          && (file !== move.to.file || rank !== move.to.rank)
+          && distance <= 8
+        ) {
           visited.add(`${file},${rank}`);
           file += fileStep;
           rank += rankStep;
+          distance++;
         }
       }
       visited.add(`${move.to.file},${move.to.rank}`);
@@ -133,6 +145,15 @@ export function knightTourProgress(state: GameState): number {
 }
 
 export function speedrunResult(category: SpeedrunCategory, state: GameState): SpeedrunResult {
+  if (category.kind === "checkmate") {
+    const result = gameResult(state);
+    if (result.kind === "ongoing") return result;
+    if (result.kind === "checkmate" && result.winner === "w") {
+      return { kind: "speedrun-complete", winner: "w" };
+    }
+    return { kind: "speedrun-failed" };
+  }
+
   if (category.kind === "knight-tour" || category.kind === "piece-tour") {
     const piece = category.kind === "piece-tour" ? category.piece : "N";
     return pieceTourVisitedSquares(state, piece).size >= 64

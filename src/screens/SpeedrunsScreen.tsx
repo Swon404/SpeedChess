@@ -229,7 +229,8 @@ export function SpeedrunsScreen() {
                 <span className="speedrun-rank">{index + 1}</span>
                 <div className="speedrun-result">
                   <strong>{run.playerName}</strong>
-                  <small>{run.moveCount} moves · {new Date(run.completedAt).toLocaleDateString()}</small>
+                  <small>{speedrunCategoryLabel(run.category)} · {run.moveCount} moves</small>
+                  <small>{new Date(run.completedAt).toLocaleDateString()}</small>
                 </div>
                 <strong className="speedrun-time">{formatTime(run.elapsedMs)}</strong>
                 <button className="pill" onClick={() => nav("/replay", { state: { run } })}>Replay</button>

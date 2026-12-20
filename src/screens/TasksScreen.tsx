@@ -2,7 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { useGame } from "../GameContext";
 import { loadSpeedrunRecords } from "../engine/storage";
-import { leaderboardFor, type SpeedrunCategory, type TourPieceType } from "../engine/speedrun";
+import { leaderboardFor, speedrunCategoryLabel, type SpeedrunCategory, type TourPieceType } from "../engine/speedrun";
 
 export function TasksScreen() {
   const nav = useNavigate();
@@ -67,7 +67,8 @@ export function TasksScreen() {
                 <span className="speedrun-rank">{index + 1}</span>
                 <div className="speedrun-result">
                   <strong>{run.playerName}</strong>
-                  <small>{run.moveCount} moves · {new Date(run.completedAt).toLocaleDateString()}</small>
+                  <small>{speedrunCategoryLabel(run.category)} · {run.moveCount} moves</small>
+                  <small>{new Date(run.completedAt).toLocaleDateString()}</small>
                 </div>
                 <strong className="speedrun-time">{(run.elapsedMs / 1000).toFixed(2)}s</strong>
                 <button className="pill" onClick={() => nav("/replay", { state: { run } })}>Replay</button>

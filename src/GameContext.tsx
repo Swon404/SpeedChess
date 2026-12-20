@@ -396,14 +396,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const result = useMemo(() => {
     if (mode.kind !== "speedrun") return gameResult(state);
-    if (mode.category.kind === "checkmate") {
-      const normal = gameResult(state);
-      if (normal.kind === "ongoing") return normal;
-      if (normal.kind === "checkmate" && normal.winner === "w") {
-        return { kind: "speedrun-complete", winner: "w" } as const;
-      }
-      return { kind: "speedrun-failed" } as const;
-    }
     return speedrunResult(mode.category, state);
   }, [mode, state]);
 

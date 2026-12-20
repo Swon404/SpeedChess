@@ -48,8 +48,8 @@ export function Controls() {
       <div className="buttons">
         <button
           onClick={togglePause}
-          disabled={!ongoing}
-          title={paused ? "Resume the game" : "Pause the clock"}
+          disabled={!ongoing || speedrun}
+          title={speedrun ? "Speedruns cannot be paused" : paused ? "Resume the game" : "Pause the clock"}
         >
           {paused ? "▶ Resume" : "⏸ Pause"}
         </button>

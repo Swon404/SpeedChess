@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useGame } from "../GameContext";
-import { getPerformanceSummary } from "../engine/storage";
+import { getPerformanceSummary, loadSpeedrunRecords } from "../engine/storage";
+import { speedrunCategoryLabel } from "../engine/speedrun";
 
 function pct(value: number, total: number): string {
   if (total <= 0) return "0%";
@@ -52,6 +53,7 @@ function matchRatingBand(rating: number): string {
 export function ProfileScreen() {
   const { store, activeProfile, addProfile, setActiveProfile, removeProfile, renamePlayer } = useGame();
   const [newName, setNewName] = useState("");
+  const speedrunRecords = loadSpeedrunRecords();
 
   return (
     <div className="screen">
@@ -92,13 +94,23 @@ export function ProfileScreen() {
                 ? history.reduce((sum, record) => sum + record.score, 0) / history.length
                 : 0;
               const averageTimer = averageTimerSeconds(history.map((record) => record.timerSeconds));
+              const profileRuns = speedrunRecords.filter((run) => run.profileId === p.id);
+              const fastestRun = profileRuns
+                .slice()
+                .sort((a, b) => a.elapsedMs - b.elapsedMs)[0];
               const statCards = [
                 { label: "Match rating", value: `${p.stats.rating} · ${matchRatingBand(p.stats.rating)}`, hint: `${matchRatingHint(p.stats.rating, totalGames)} · ${totalGames} games played` },
                 { label: "Performance rating", value: `${overall.overall.rating} / 100`, hint: "Weighted move quality" },
                 { label: "Win rate", value: pct(p.stats.wins, totalGames), hint: `${p.stats.wins}W ${p.stats.losses}L ${p.stats.draws}D` },
                 { label: "Average stars", value: history.length > 0 ? `${averageStars.toFixed(1)} / 5` : "No games", hint: `${p.stats.totalStars ?? 0} total stars` },
                 { label: "Average score", value: history.length > 0 ? `${Math.round(averageScore)} / 100` : "No games", hint: "Across rated games" },
-                { label: "Average timer", value: formatTimer(averageTimer), hint: `Last played ${formatDate(lastPlayedAt)}` }
+                { label: "Average timer", value: formatTimer(averageTimer), hint: `Last played ${formatDate(lastPlayedAt)}` },
+                { label: "Speedruns", value: `${profileRuns.length}`, hint: "Completed timed runs" },
+                {
+                  label: "Fastest run",
+                  value: fastestRun ? `${(fastestRun.elapsedMs / 1000).toFixed(2)}s` : "No runs",
+                  hint: fastestRun ? speedrunCategoryLabel(fastestRun.category) : "Complete a speedrun to set a time"
+                }
               ];
               const performanceSections = [
                 {
