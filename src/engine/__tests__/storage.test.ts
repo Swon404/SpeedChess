@@ -121,6 +121,26 @@ describe("storage performance history", () => {
     expect(load().settings.timerSeconds).toBe(0);
   });
 
+  it("loads a valid shaped custom game mask", () => {
+    const activeSquares = Array.from({ length: 8 }, () => Array(8).fill(true));
+    activeSquares[3][3] = false;
+    installStorage(JSON.stringify({
+      profiles: [],
+      settings: {
+        savedCustomGames: [{
+          id: "shape-1",
+          name: "Cross",
+          width: 8,
+          height: 8,
+          squares: [{ rank: 0, file: 4, type: "K" }],
+          activeSquares
+        }]
+      },
+      savedGames: {}
+    }));
+    expect(load().settings.savedCustomGames[0].activeSquares?.[3][3]).toBe(false);
+  });
+
   it("records stars and summarizes overall, weekly, and monthly ratings", () => {
     installStorage();
     const now = Date.UTC(2026, 4, 12);

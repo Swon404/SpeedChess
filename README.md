@@ -34,3 +34,5 @@ Pushed to `main` → GitHub Pages via `.github/workflows/deploy.yml`. Update `ba
 - Board themes & kid-friendly piece sets
 - PGN export / share
 - Custom-piece framework (planned)
+- Custom-shaped board masks in the board designer
+- Antichess / Giveaway mode with compulsory captures and capturable kings

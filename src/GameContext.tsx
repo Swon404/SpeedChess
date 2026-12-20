@@ -43,6 +43,7 @@ import {
 type Mode =
   | { kind: "two-player" }
   | { kind: "bot"; level: number }
+  | { kind: "antichess"; level: number }
   | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; portalMax?: number }
   | { kind: "custom"; customPiece?: CustomPieceDef; opponent: "two-player" | { kind: "bot"; level: number } }
   | { kind: "speedrun"; category: SpeedrunCategory; botSeed: number };
@@ -124,6 +125,10 @@ function customBoardState(layout: SavedBoardLayout | SavedCustomGame): GameState
   for (const square of layout.squares) {
     const { rank, file, type } = square;
     if (rank < 0 || rank >= editableRanks || file < 0 || file >= width) continue;
+    if (layout.activeSquares && (
+      !layout.activeSquares[rank]?.[file]
+      || !layout.activeSquares[height - 1 - rank]?.[file]
+    )) continue;
     const customId =
       type === "X1"
         ? (("customPieceId" in square && square.customPieceId) || (("customPieceDef" in layout && layout.customPieceDef) ? legacyCustomId : undefined))
@@ -135,6 +140,7 @@ function customBoardState(layout: SavedBoardLayout | SavedCustomGame): GameState
   const bKok = empty[height - 1][4]?.type === "K" && empty[height - 1][4]?.color === "b";
   const state: GameState = {
     board: empty,
+    activeSquares: layout.activeSquares?.map((row) => row.slice()),
     turn: "w",
     castling: {
       wK: width >= 8 && wKok && empty[0][width - 1]?.type === "R",
@@ -202,7 +208,7 @@ interface GameCtx {
   togglePause(): void;
 
   select(sq: Square | null): void;
-  tryMove(from: Square, to: Square, promotion?: "Q" | "R" | "B" | "N", portalTo?: Square): boolean;
+  tryMove(from: Square, to: Square, promotion?: "Q" | "R" | "B" | "N" | "K", portalTo?: Square): boolean;
   lastMoveReplayNonce: number;
   replayLastMove(): void;
   undo(): void;
@@ -235,6 +241,7 @@ interface GameCtx {
 
 /** Returns the bot level if the mode is bot-driven (incl. portal+bot, custom+bot), else null. */
 function botLevelOf(m: Mode): number | null {
+  if (m.kind === "antichess") return m.level;
   if (m.kind === "speedrun") {
     if (m.category.kind === "checkmate") return m.category.botLevel;
     if (m.category.kind === "pawn-army") return m.category.botLevel;
@@ -640,7 +647,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       try {
         const hasCustomPieces = Boolean(state.customPiece || (state.customPieces && Object.keys(state.customPieces).length > 0));
         const move = await chooseBotMove(state, lvl, {
-          allowExternal: mode.kind === "bot" && !hasCustomPieces,
+          allowExternal:           mode.kind === "bot" && !hasCustomPieces,
           seed: mode.kind === "speedrun" ? mode.botSeed : undefined,
           forceLastPawnCapture:
             mode.kind === "speedrun" && mode.category.kind === "pawn-army",
@@ -702,7 +709,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (recordedRef.current === stack.length) return;
     recordedRef.current = stack.length;
     const winner =
-      result.kind === "checkmate" || result.kind === "timeout"
+    result.kind === "checkmate" || result.kind === "timeout" || result.kind === "antichess"
         ? result.winner
         : null;
     const updated = cloneStore(storeRef.current);
@@ -791,7 +798,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     else setSelected(null);
   }, [state]);
 
-  const tryMove = useCallback((from: Square, to: Square, promotion?: "Q" | "R" | "B" | "N", portalTo?: Square): boolean => {
+  const tryMove = useCallback((from: Square, to: Square, promotion?: "Q" | "R" | "B" | "N" | "K", portalTo?: Square): boolean => {
     if (paused) return false;
     const mover = state.turn;
     const candidates = legalMovesFrom(state, from).filter(
@@ -835,7 +842,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
     const moveIndex = state.history.length;
     const san = toSAN(state, move);
-    const shouldRateMove = mode.kind !== "speedrun" && isHumanControlledColor(mode, mover);
+    const shouldRateMove =
+      mode.kind !== "speedrun" && mode.kind !== "antichess" && isHumanControlledColor(mode, mover);
     if (shouldRateMove) {
       updateRatedMoveCache(moveIndex, pendingRatedMove(move, moveIndex + 1, san), moveIndex + 1);
     }
@@ -962,6 +970,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const fresh = m.kind === "custom" && !opts?.customGame
       ? withCustomPiece(base, m.customPiece!, (m as any).replaces ?? "N")
       : base;
+    if (m.kind === "antichess") fresh.variant = "antichess";
     setActiveCustomGame(opts?.customGame ?? null);
     dispatch({ type: "new", initial: fresh });
     setSelected(null);
@@ -1157,6 +1166,7 @@ function cloneStore(s: Store): Store {
 }
 
 function isHumanControlledColor(mode: Mode, color: Color): boolean {
+  if (mode.kind === "antichess") return color === "w";
   if (mode.kind === "speedrun") return color === "w";
   if (mode.kind === "bot") return color === "w";
   if (mode.kind === "portal") {

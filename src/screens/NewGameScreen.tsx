@@ -5,7 +5,7 @@ import type { PieceType } from "../engine/board";
 import { useGame } from "../GameContext";
 import { deleteCustomGame, type SavedCustomGame } from "../engine/storage";
 
-type Kind = "two-player" | "bot" | "portal" | "custom";
+type Kind = "two-player" | "bot" | "antichess" | "portal" | "custom";
 
 export function NewGameScreen() {
   const nav = useNavigate();
@@ -37,7 +37,7 @@ export function NewGameScreen() {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const maxLevel = kind === "bot" ? 20 : 10;
+  const maxLevel = kind === "bot" || kind === "antichess" ? 20 : 10;
   useEffect(() => {
     if (level > maxLevel) setLevel(maxLevel);
   }, [level, maxLevel]);
@@ -78,6 +78,8 @@ export function NewGameScreen() {
       newGame({ kind: "two-player" }, { w, b }, timerOptions);
     } else if (kind === "bot") {
       newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+    } else if (kind === "antichess") {
+      newGame({ kind: "antichess", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
     } else if (kind === "portal") {
       if (portalOpponentKind === "two-player") {
         const b = ensureProfile(blackName || "Player 2");
@@ -116,6 +118,7 @@ export function NewGameScreen() {
     (kind === "custom" && customOpponent === "two-player");
   const showLevel =
     kind === "bot" ||
+    kind === "antichess" ||
     (kind === "portal" && portalOpponentKind === "bot") ||
     (kind === "custom" && customOpponent === "bot");
 
@@ -131,6 +134,7 @@ export function NewGameScreen() {
       <section>
         <h3>Mode</h3>
         <label><input type="radio" checked={kind === "bot"} onChange={() => setKind("bot")} /> Play the bot</label>
+        <label><input type="radio" checked={kind === "antichess"} onChange={() => setKind("antichess")} /> Antichess / Giveaway</label>
         <label><input type="radio" checked={kind === "two-player"} onChange={() => setKind("two-player")} /> Two players (pass &amp; play)</label>
         <label><input type="radio" checked={kind === "portal"} onChange={() => setKind("portal")} /> &#127760; Portal Chess</label>
         <label><input type="radio" checked={kind === "custom"} onChange={() => setKind("custom")} /> &#127918; Custom Game</label>
@@ -264,7 +268,7 @@ export function NewGameScreen() {
       {showLevel && (
         <section>
           <h3>Bot difficulty</h3>
-          {kind === "bot" ? (
+          {kind === "bot" || kind === "antichess" ? (
             <div className="bot-level-groups">
               <div className="bot-level-group">
                 <div className="bot-level-label">Learn</div>

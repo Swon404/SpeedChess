@@ -59,6 +59,9 @@ export interface CastlingRights {
 
 export interface GameState {
   board: (Piece | null)[][];
+  /** Active square mask. Undefined means every coordinate is playable. */
+  activeSquares?: boolean[][];
+  variant?: "antichess";
   turn: Color;
   castling: CastlingRights;
   enPassant: Square | null;
@@ -115,7 +118,15 @@ export function sqEq(a: Square, b: Square): boolean {
 export function inBounds(s: Square, state?: GameState | (Piece | null)[][]): boolean {
   const width = state ? boardWidth(state) : 8;
   const height = state ? boardHeight(state) : 8;
-  return s.file >= 0 && s.file < width && s.rank >= 0 && s.rank < height;
+  if (s.file < 0 || s.file >= width || s.rank < 0 || s.rank >= height) return false;
+  if (state && !Array.isArray(state) && state.activeSquares) {
+    return state.activeSquares[s.rank]?.[s.file] === true;
+  }
+  return true;
+}
+
+export function isPlayableSquare(state: GameState, s: Square): boolean {
+  return inBounds(s, state);
 }
 
 export function squareName(s: Square): string {
@@ -148,6 +159,8 @@ export function customPieceDefFor(state: GameState, piece: Piece | null | undefi
 export function cloneState(s: GameState): GameState {
   return {
     board: cloneBoard(s.board),
+    activeSquares: s.activeSquares?.map((row) => row.slice()),
+    variant: s.variant,
     turn: s.turn,
     castling: { ...s.castling },
     enPassant: s.enPassant ? { ...s.enPassant } : null,
@@ -214,6 +227,10 @@ export function positionKey(s: GameState): string {
   for (let r = 0; r < height; r++) {
     for (let f = 0; f < width; f++) {
       const p = s.board[r][f];
+      if (!isPlayableSquare(s, { file: f, rank: r })) {
+        b += "[#]";
+        continue;
+      }
       if (!p) {
         b += "[.]";
         continue;

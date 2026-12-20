@@ -1641,6 +1641,28 @@ button.mgrid-cell:hover {
 .board-row {
   display: flex;
 }
+.board-shape-square,
+.board-shape-hole {
+  width: var(--designer-cell-size, 34px);
+  height: var(--designer-cell-size, 34px);
+  min-width: var(--designer-cell-size, 34px);
+  min-height: var(--designer-cell-size, 34px);
+  padding: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.board-shape-hole,
+.board-shape-square.removed {
+  background: transparent;
+  border: 0;
+}
+
+.board-shape-square.removed span {
+  color: rgba(148, 163, 184, 0.6);
+  font-size: 1rem;
+}
+
 .board-designer-square {
   width: var(--designer-cell-size, 34px);
   height: var(--designer-cell-size, 34px);

@@ -30,6 +30,7 @@ export interface SavedBoardLayout {
   squares: { rank: number; file: number; type: PieceType }[];
   width?: number;
   height?: number;
+  activeSquares?: boolean[][];
 }
 
 export interface SavedCustomGame {
@@ -39,6 +40,7 @@ export interface SavedCustomGame {
   squares: SavedCustomSquare[];
   width?: number;
   height?: number;
+  activeSquares?: boolean[][];
   /** Definitions for X1 pieces placed on the board, if any. */
   customPieces?: SavedCustomPiece[];
   /** Legacy single-definition support for older saves. */
@@ -199,14 +201,26 @@ function normalizeSavedCustomGame(value: unknown): SavedCustomGame | null {
   const customPieces = Array.isArray(game.customPieces)
     ? game.customPieces.map(normalizeSavedCustomPiece).filter((piece): piece is SavedCustomPiece => Boolean(piece))
     : undefined;
+  const width = typeof game.width === "number" ? Math.max(4, Math.min(20, Math.round(game.width))) : 8;
+  const height = typeof game.height === "number" ? Math.max(4, Math.min(20, Math.round(game.height))) : 8;
+  const activeSquares = Array.isArray(game.activeSquares)
+    && game.activeSquares.length === height
+    && game.activeSquares.every((row) =>
+      Array.isArray(row)
+      && row.length === width
+      && row.every((active) => typeof active === "boolean")
+    )
+    ? game.activeSquares.map((row) => row.slice())
+    : undefined;
   return {
     id: game.id,
     name: game.name,
     squares,
-    width: typeof game.width === "number" ? Math.max(4, Math.min(20, Math.round(game.width))) : 8,
-    height: typeof game.height === "number" ? Math.max(4, Math.min(20, Math.round(game.height))) : 8,
+    width,
+    height,
     customPieces,
-    customPieceDef: game.customPieceDef
+    customPieceDef: game.customPieceDef,
+    activeSquares
   };
 }
 
@@ -529,8 +543,10 @@ export interface ActiveSession {
   mode:
     | { kind: "two-player" }
     | { kind: "bot"; level: number }
+    | { kind: "antichess"; level: number }
     | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; adjacencyRule?: boolean; portalMax?: number }
     | { kind: "custom"; customPiece?: CustomPieceDef; opponent: "two-player" | { kind: "bot"; level: number } };
+
   customGame?: SavedCustomGame | null;
   players: { w: string; b: string };
   stack: GameState[]; // full history stack, so Undo still works
@@ -600,9 +616,24 @@ function normalizeGameState(value: unknown): GameState | null {
   if (board.length < 4 || board.length > 20) return null;
   const width = Array.isArray(board[0]) ? board[0].length : 0;
   if (width < 4 || width > 20) return null;
-  for (const row of board) {
+  let activeSquares: boolean[][] | undefined;
+  if (value.activeSquares !== undefined) {
+    if (
+      !Array.isArray(value.activeSquares)
+      || value.activeSquares.length !== board.length
+      || !value.activeSquares.every(
+        (row) => Array.isArray(row)
+          && row.length === width
+          && row.every((active) => typeof active === "boolean")
+      )
+    ) return null;
+    activeSquares = value.activeSquares as boolean[][];
+  }
+  for (let rank = 0; rank < board.length; rank++) {
+    const row = board[rank];
     if (!Array.isArray(row) || row.length !== width) return null;
-    for (const piece of row) {
+    for (let file = 0; file < row.length; file++) {
+      const piece = row[file];
       if (piece === null) continue;
       if (
         !isRecord(piece)
@@ -610,6 +641,11 @@ function normalizeGameState(value: unknown): GameState | null {
         || !PIECE_TYPES.has(piece.type as PieceType)
         || !isColor(piece.color)
         || (piece.customId !== undefined && typeof piece.customId !== "string")
+      ) return null;
+      if (
+        piece !== null
+        && activeSquares
+        && !activeSquares[rank][file]
       ) return null;
     }
   }
@@ -628,6 +664,7 @@ function normalizeGameState(value: unknown): GameState | null {
   if (value.enPassant !== null && !isSquare(value.enPassant)) return null;
   if (value.timedOutWinner !== undefined && !isColor(value.timedOutWinner)) return null;
   if (value.singlePlayer !== undefined && typeof value.singlePlayer !== "boolean") return null;
+  if (value.variant !== undefined && value.variant !== "antichess") return null;
   if (value.customPiece !== undefined && !isCustomPieceDef(value.customPiece)) return null;
   if (
     value.customPieces !== undefined
@@ -651,6 +688,7 @@ function normalizeGameState(value: unknown): GameState | null {
   return {
     ...(value as unknown as GameState),
     board: board as GameState["board"],
+    activeSquares: activeSquares?.map((row) => row.slice()),
     history: value.history as GameState["history"],
     forfeits: Array.isArray(value.forfeits)
       ? value.forfeits.filter((entry): entry is number => Number.isInteger(entry))
@@ -665,6 +703,9 @@ function isActiveMode(value: unknown): value is ActiveSession["mode"] {
   if (!isRecord(value)) return false;
   if (value.kind === "two-player") return true;
   if (value.kind === "bot") {
+    return typeof value.level === "number" && Number.isFinite(value.level);
+  }
+  if (value.kind === "antichess") {
     return typeof value.level === "number" && Number.isFinite(value.level);
   }
   if (value.kind !== "portal" && value.kind !== "custom") return false;

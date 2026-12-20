@@ -6,7 +6,7 @@ import { speedrunCategoryLabel } from "../engine/speedrun";
 
 export function GameOverModal() {
   const {
-    result, mode, players, newGame, state, gamePerformance,
+    result, mode, players, newGame, state, gamePerformance, activeCustomGame,
     ratedMoves, speedrunElapsedMs, speedrunRank, queenChaseHits, newSpeedrun
   } = useGame();
   const nav = useNavigate();
@@ -43,6 +43,11 @@ export function GameOverModal() {
       ? `${winnerName} wins against ${loserName}.`
       : `${loserName} ran out of time while in check. ${winnerName} wins.`;
     emoji = "🏆";
+  } else if (result.kind === "antichess") {
+    const winnerName = result.winner === "w" ? players.w : players.b;
+    title = "Antichess complete!";
+    subtitle = `${winnerName} wins by giving away every piece or becoming unable to move.`;
+    emoji = "🏁";
   } else if (result.kind === "stalemate") {
     title = "Stalemate";
     subtitle = "No legal moves — it's a draw.";
@@ -163,12 +168,21 @@ export function GameOverModal() {
                 </>
               ) : (
                 <>
-                  <button className="primary" onClick={() => newGame(mode, players)}>
+                  <button className="primary" onClick={() => newGame(
+                    mode,
+                    players,
+                    activeCustomGame ? { customGame: activeCustomGame } : undefined
+                  )}>
                     Rematch
                   </button>
                   <button onClick={() => newGame(
-                    mode.kind === "bot" ? { kind: "bot", level: mode.level } : { kind: "two-player" },
-                    { w: players.b, b: players.w }
+                    mode.kind === "bot"
+                      ? { kind: "bot", level: mode.level }
+                      : mode.kind === "antichess"
+                        ? { kind: "antichess", level: mode.level }
+                      : { kind: "two-player" },
+                    { w: players.b, b: players.w },
+                    activeCustomGame ? { customGame: activeCustomGame } : undefined
                   )}>
                     Swap sides
                   </button>

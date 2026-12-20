@@ -31,6 +31,7 @@ type BoardDesignerLocationState = {
   editingId?: string | null;
   width?: number;
   height?: number;
+  activeSquares?: boolean[][];
   returnPickerAt?: { rank: number; file: number };
 } | null;
 
@@ -49,6 +50,10 @@ function clampBoardSize(value: number): number {
   return Math.max(MIN_BOARD_SIZE, Math.min(MAX_BOARD_SIZE, Math.round(value)));
 }
 
+function allActive(width: number, height: number): boolean[][] {
+  return Array.from({ length: height }, () => Array(width).fill(true));
+}
+
 function createDefaultSquares(width: number, height: number): SquareEntry[] {
   if (width === 8 && height === 8) return DEFAULT_SQUARES.map((square) => ({ ...square }));
   return [{ rank: 0, file: Math.floor(width / 2), type: "K" }];
@@ -63,7 +68,10 @@ function normalizeSquaresForBoard(squares: SquareEntry[], width: number, height:
   return [...filtered, { rank: 0, file: Math.floor(width / 2), type: "K" }];
 }
 
-function validateLayout(squares: SquareEntry[]): string | null {
+function validateLayout(squares: SquareEntry[], activeSquares?: boolean[][]): string | null {
+  if (squares.some((square) => activeSquares && !activeSquares[square.rank]?.[square.file])) {
+    return "A piece is on a square outside the board shape.";
+  }
   const kings = squares.filter((square) => square.type === "K");
   if (kings.length === 0) return "You need a King!";
   if (kings.length > 1) return "Only one King allowed.";
@@ -218,6 +226,13 @@ export function BoardDesignerScreen() {
   const [squares, setSquares] = useState<SquareEntry[]>(initialSquares);
   const [boardWidth, setBoardWidth] = useState<number>(initialWidth);
   const [boardHeight, setBoardHeight] = useState<number>(initialHeight);
+  const [activeSquares, setActiveSquares] = useState<boolean[][]>(
+    locState?.activeSquares?.map((row) => row.slice())
+      ?? allActive(initialWidth, initialHeight)
+  );
+  const [shapeMode, setShapeMode] = useState(false);
+  const shapePaintModeRef = useRef<boolean | null>(null);
+  const isShapePaintingRef = useRef(false);
   const [gameName, setGameName] = useState(locState?.gameName ?? "My Custom Game");
   const [editingId, setEditingId] = useState<string | null>(locState?.editingId ?? null);
   const [boardCustomPieces, setBoardCustomPieces] = useState<SavedCustomPiece[]>(initialCustomPieces.map(({ aliasIds: _aliasIds, ...piece }) => piece));
@@ -246,6 +261,9 @@ export function BoardDesignerScreen() {
     setBoardWidth(width);
     setBoardHeight(height);
     setSquares((current) => normalizeSquaresForBoard(current, width, height));
+    setActiveSquares((current) => Array.from({ length: height }, (_, rank) =>
+      Array.from({ length: width }, (_, file) => current[rank]?.[file] ?? true)
+    ));
     setPickerAt((current) => {
       if (!current) return null;
       return current.file < width && current.rank < Math.floor(height / 2) ? current : null;
@@ -253,6 +271,7 @@ export function BoardDesignerScreen() {
   };
 
   const applyBrush = (rank: number, file: number, choice: PickerChoice) => {
+    if (!activeSquares[rank]?.[file]) return;
     if (choice.kind === "empty") {
       setSquares((current) => current.filter((square) => !(square.rank === rank && square.file === file)));
     } else if (choice.kind === "std") {
@@ -291,13 +310,14 @@ export function BoardDesignerScreen() {
         editingId,
         width: boardWidth,
         height: boardHeight,
+        activeSquares,
         returnPickerAt: savedPickerAt,
       },
     });
   };
 
   const handleSave = () => {
-    const error = validateLayout(squares);
+    const error = validateLayout(squares, activeSquares);
     if (error) {
       alert(error);
       return;
@@ -312,6 +332,7 @@ export function BoardDesignerScreen() {
       name: gameName.trim() || "My Custom Game",
       width: boardWidth,
       height: boardHeight,
+      activeSquares: activeSquares.map((row) => row.slice()),
       squares: squares.map((square) => ({
         ...square,
         customPieceId: square.type === "X1" ? (customPieceOptionFor(square.customPieceId)?.id ?? square.customPieceId) : square.customPieceId,
@@ -329,7 +350,7 @@ export function BoardDesignerScreen() {
   };
 
   const handleUseWithoutSaving = () => {
-    const error = validateLayout(squares);
+    const error = validateLayout(squares, activeSquares);
     if (error) {
       alert(error);
       return;
@@ -344,6 +365,7 @@ export function BoardDesignerScreen() {
       name: gameName.trim() || "Custom",
       width: boardWidth,
       height: boardHeight,
+      activeSquares: activeSquares.map((row) => row.slice()),
       squares: squares.map((square) => ({
         ...square,
         customPieceId: square.type === "X1" ? (customPieceOptionFor(square.customPieceId)?.id ?? square.customPieceId) : square.customPieceId,
@@ -364,6 +386,10 @@ export function BoardDesignerScreen() {
     const height = clampBoardSize(game.height ?? 8);
     setBoardWidth(width);
     setBoardHeight(height);
+    setActiveSquares(
+      game.activeSquares?.map((row) => row.slice())
+        ?? allActive(width, height)
+    );
     setSquares(normalizeSquaresForBoard(game.squares.map((square) => ({
       ...square,
       customPieceId: square.type === "X1" && !square.customPieceId && loadedCustomPieces.length === 1
@@ -395,10 +421,31 @@ export function BoardDesignerScreen() {
     }
   };
 
-  const handleResetBoard = () => setSquares(createDefaultSquares(boardWidth, boardHeight));
+  const handleResetBoard = () => {
+    setSquares(createDefaultSquares(boardWidth, boardHeight));
+    setActiveSquares(allActive(boardWidth, boardHeight));
+  };
   const handleClearBoard = () => setSquares([{ rank: 0, file: Math.floor(boardWidth / 2), type: "K" }]);
 
-  const error = validateLayout(squares);
+  const setShapeSquare = (rank: number, file: number, playable: boolean) => {
+    const mirroredRank = boardHeight - 1 - rank;
+    setActiveSquares((current) => current.map((row, r) =>
+      row.map((active, f) =>
+        (r === rank || r === mirroredRank) && f === file ? playable : active
+      )
+    ));
+    if (!playable) {
+      setSquares((current) => current.filter(
+        (square) =>
+          !(
+            (square.rank === rank || square.rank === mirroredRank)
+            && square.file === file
+          )
+      ));
+    }
+  };
+
+  const error = validateLayout(squares, activeSquares);
   const hasMissingCustomPiece = squares.some((square) => square.type === "X1" && !customPieceFor(square.customPieceId));
 
   return (
@@ -464,6 +511,27 @@ export function BoardDesignerScreen() {
           </label>
         </div>
         <p className="hint">Custom boards can now be sized from 4x4 up to 20x20. Odd heights leave a neutral middle rank empty.</p>
+        <div className="difficulty">
+          <button
+            className={shapeMode ? "pill active" : "pill"}
+            onClick={() => {
+              setShapeMode((value) => !value);
+              setActiveBrush(null);
+              setPickerAt(null);
+            }}
+          >
+            {shapeMode ? "Stop drawing shape" : "Draw board shape"}
+          </button>
+          <button
+            className="pill"
+            onClick={() => setActiveSquares(allActive(boardWidth, boardHeight))}
+          >
+            Restore all squares
+          </button>
+        </div>
+        {shapeMode && (
+          <p className="hint">Press and swipe across squares to add or remove them. The opposite half mirrors your shape.</p>
+        )}
 
         <div
           className="board-designer-scroll-wrap"
@@ -475,20 +543,36 @@ export function BoardDesignerScreen() {
             position: "relative",
             ["--designer-cell-size" as string]: `${designerCellSize}px`,
           }}
-          onPointerDown={() => { if (activeBrush) isPaintingRef.current = true; }}
+          onPointerDown={() => {
+            if (activeBrush) isPaintingRef.current = true;
+          }}
           onPointerMove={(e) => {
-            if (!isPaintingRef.current || !activeBrush) return;
+            if (
+              (!isPaintingRef.current || !activeBrush)
+              && (!isShapePaintingRef.current || !shapeMode || shapePaintModeRef.current === null)
+            ) return;
             const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
             const cell = el?.closest("[data-designer-rank]") as HTMLElement | null;
             if (!cell) return;
             const r = Number(cell.dataset.designerRank);
             const f = Number(cell.dataset.designerFile);
-            if (!Number.isNaN(r) && !Number.isNaN(f) && r < editableRanks) {
+            if (Number.isNaN(r) || Number.isNaN(f)) return;
+            if (shapeMode && isShapePaintingRef.current && shapePaintModeRef.current !== null) {
+              setShapeSquare(r, f, shapePaintModeRef.current);
+            } else if (activeBrush && r < editableRanks) {
               applyBrush(r, f, activeBrush);
             }
           }}
-          onPointerUp={() => { isPaintingRef.current = false; }}
-          onPointerCancel={() => { isPaintingRef.current = false; }}
+          onPointerUp={() => {
+            isPaintingRef.current = false;
+            isShapePaintingRef.current = false;
+            shapePaintModeRef.current = null;
+          }}
+          onPointerCancel={() => {
+            isPaintingRef.current = false;
+            isShapePaintingRef.current = false;
+            shapePaintModeRef.current = null;
+          }}
         >
           {displayRanks.map((rank) => (
             <div key={rank} className="board-row">
@@ -497,6 +581,36 @@ export function BoardDesignerScreen() {
                 const mirroredRank = boardHeight - 1 - rank;
                 const isMirrorRow = rank >= boardHeight - editableRanks;
                 const isEditableRow = rank < editableRanks;
+                const playable = activeSquares[rank]?.[file] !== false;
+                if (shapeMode) {
+                  return (
+                    <button
+                      key={file}
+                      data-designer-rank={rank}
+                      data-designer-file={file}
+                      className={`square ${isLight ? "light" : "dark"} board-shape-square${playable ? "" : " removed"}`}
+                      onPointerDown={(event) => {
+                        event.preventDefault();
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        isShapePaintingRef.current = true;
+                        shapePaintModeRef.current = !playable;
+                        setShapeSquare(rank, file, !playable);
+                      }}
+                      aria-label={`${playable ? "Remove" : "Add"} ${FILES[file] ?? file}${rank + 1}`}
+                    >
+                      {!playable && <span aria-hidden="true">×</span>}
+                    </button>
+                  );
+                }
+                if (!playable) {
+                  return (
+                    <div
+                      key={file}
+                      className={`square board-shape-hole ${isLight ? "light" : "dark"}`}
+                      aria-hidden="true"
+                    />
+                  );
+                }
                 const entry = isMirrorRow ? getAt(mirroredRank, file) : isEditableRow ? getAt(rank, file) : undefined;
                 if (!isMirrorRow && !isEditableRow) {
                   return (

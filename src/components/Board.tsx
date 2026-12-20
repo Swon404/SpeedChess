@@ -95,7 +95,7 @@ export function Board({ flipped = false }: Props) {
   const lastMove = state.history[state.history.length - 1];
   // Include replay nonce so "Replay" re-mounts animated pieces and restarts keyframes.
   const moveAnimIndex = state.history.length + lastMoveReplayNonce;
-  const checkedKing = result.kind === "ongoing" && inCheck(state, state.turn)
+  const checkedKing = result.kind === "ongoing" && state.variant !== "antichess" && inCheck(state, state.turn)
     ? findKing(state, state.turn)
     : null;
   const wPortals = state.portals?.w ?? [];
@@ -199,6 +199,9 @@ export function Board({ flipped = false }: Props) {
             {files.map((f) => {
               const sq: Square = { file: f, rank: r };
               const piece: PieceT | null = state.board[r][f];
+              if (state.activeSquares && !state.activeSquares[r]?.[f]) {
+                return <div key={f} className="square board-shape-hole" aria-hidden="true" />;
+              }
               const isLight = (r + f) % 2 === 1;
               const isSelected = selected && selected.file === f && selected.rank === r;
               const legal = isLegalTarget(legalFromSelected, sq);
@@ -354,7 +357,10 @@ export function Board({ flipped = false }: Props) {
           <div className={`modal promo-picker piece-set-${pieceSet}`} onClick={(e) => e.stopPropagation()}>
             <h3>Promote pawn to</h3>
             <div className="promo-buttons">
-              {(["Q", "R", "B", "N"] as const).map((p) => (
+              {(state.variant === "antichess"
+                ? ["Q", "R", "B", "N", "K"] as const
+                : ["Q", "R", "B", "N"] as const
+              ).map((p) => (
                 <button key={p} className="promo-button" onClick={() => {
                   tryMove(pending.from, pending.to, p);
                   setPending(null);

@@ -142,7 +142,7 @@ function pawnMoves(state: GameState, from: Square, piece: Piece): Move[] {
   const promoRank = piece.color === "w" ? height - 1 : 0;
   const oneStep = { file: from.file, rank: from.rank + dir };
   if (inBounds(oneStep, state) && !pieceAt(state, oneStep)) {
-    pushPawn(out, from, oneStep, piece, promoRank);
+    pushPawn(out, from, oneStep, piece, promoRank, undefined, state.variant === "antichess");
     if (from.rank === startRank) {
       const twoStep = { file: from.file, rank: from.rank + 2 * dir };
       if (inBounds(twoStep, state) && !pieceAt(state, twoStep)) {
@@ -155,7 +155,7 @@ function pawnMoves(state: GameState, from: Square, piece: Piece): Move[] {
     if (!inBounds(cap, state)) continue;
     const target = pieceAt(state, cap);
     if (target && target.color !== piece.color) {
-      pushPawn(out, from, cap, piece, promoRank, target.type);
+      pushPawn(out, from, cap, piece, promoRank, target.type, state.variant === "antichess");
     } else if (state.enPassant && sqEq(state.enPassant, cap)) {
       out.push({
         from, to: cap, piece: "P", color: piece.color,
@@ -167,10 +167,12 @@ function pawnMoves(state: GameState, from: Square, piece: Piece): Move[] {
 }
 
 function pushPawn(
-  out: Move[], from: Square, to: Square, piece: Piece, promoRank: number, captured?: PieceType
+  out: Move[], from: Square, to: Square, piece: Piece, promoRank: number,
+  captured?: PieceType, antichess = false
 ) {
   if (to.rank === promoRank) {
-    for (const promo of ["Q", "R", "B", "N"] as PieceType[]) {
+    const promotions = (antichess ? ["Q", "R", "B", "N", "K"] : ["Q", "R", "B", "N"]) as PieceType[];
+    for (const promo of promotions) {
       out.push({ from, to, piece: "P", color: piece.color, promotion: promo, captured });
     }
   } else {
@@ -230,11 +232,13 @@ export function pseudoMovesFrom(state: GameState, from: Square): Move[] {
     case "Q": return slidingMoves(state, from, KING_DIRS, p);
     case "K": {
       const base = stepMoves(state, from, KING_DIRS, p);
+      if (state.variant === "antichess") return base;
       // Castling
       const rank = p.color === "w" ? 0 : boardHeight(state) - 1;
       const rookFile = boardWidth(state) - 1;
       if (
         boardWidth(state) >= 8 &&
+        !state.activeSquares &&
         from.rank === rank &&
         from.file === 4 &&
         !isSquareAttacked(state, from, opposite(p.color))
@@ -478,6 +482,12 @@ export function legalMovesFrom(state: GameState, from: Square): Move[] {
   const p = pieceAt(state, from);
   if (!p || p.color !== state.turn) return [];
   const pseudo = pseudoMovesFrom(state, from);
+  if (state.variant === "antichess") {
+    const captureAvailable = hasAntichessCapture(state);
+    return captureAvailable
+      ? pseudo.filter((move) => Boolean(move.captured))
+      : pseudo;
+  }
   const out: Move[] = [];
   const creator = state.portalCreators?.[p.color];
 
@@ -535,6 +545,7 @@ export function allLegalMoves(state: GameState): Move[] {
 export type GameResult =
   | { kind: "ongoing" }
   | { kind: "checkmate"; winner: Color }
+  | { kind: "antichess"; winner: Color }
   | { kind: "timeout"; winner: Color }
   | { kind: "stalemate" }
   | { kind: "fifty-move" }
@@ -543,15 +554,39 @@ export type GameResult =
 
 export function gameResult(state: GameState): GameResult {
   if (state.timedOutWinner) return { kind: "timeout", winner: state.timedOutWinner };
+  if (state.variant === "antichess") {
+    const remaining = state.board
+      .flat()
+      .filter((piece) => piece?.color === state.turn)
+      .length;
+    if (remaining === 0 || allLegalMoves(state).length === 0) {
+      return { kind: "antichess", winner: state.turn };
+    }
+    return { kind: "ongoing" };
+  }
   const moves = allLegalMoves(state);
   if (moves.length === 0) {
     if (inCheck(state, state.turn)) return { kind: "checkmate", winner: opposite(state.turn) };
     return { kind: "stalemate" };
   }
+
   if (state.halfmove >= 100) return { kind: "fifty-move" };
   if (isInsufficientMaterial(state)) return { kind: "insufficient" };
   if (isThreefoldRepetition(state)) return { kind: "threefold" };
   return { kind: "ongoing" };
+}
+
+function hasAntichessCapture(state: GameState): boolean {
+  for (let rank = 0; rank < boardHeight(state); rank++) {
+    for (let file = 0; file < boardWidth(state); file++) {
+      const piece = pieceAt(state, { file, rank });
+      if (!piece || piece.color !== state.turn) continue;
+      if (pseudoMovesFrom(state, { file, rank }).some((move) => move.captured)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function isThreefoldRepetition(state: GameState): boolean {

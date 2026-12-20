@@ -49,9 +49,12 @@ function orderCaptures(_state: GameState, moves: Move[]): Move[] {
 }
 
 function minimax(state: GameState, depth: number, alpha: number, beta: number, me: "w" | "b"): number {
-  if (depth === 0) return materialScore(state, me);
+  if (depth === 0) return state.variant === "antichess"
+    ? -materialScore(state, me)
+    : materialScore(state, me);
   const moves = allLegalMoves(state);
   if (moves.length === 0) {
+    if (state.variant === "antichess") return state.turn === me ? 100000 : -100000;
     if (inCheck(state, state.turn)) return state.turn === me ? -100000 : 100000;
     return 0;
   }
@@ -108,6 +111,8 @@ export async function chooseBotMove(state: GameState, level: number, opts?: BotO
   const canUseExternal =
     opts?.allowExternal !== false &&
     !state.portals &&
+    !state.activeSquares &&
+    !state.variant &&
     boardWidth(state) === 8 &&
     boardHeight(state) === 8;
 

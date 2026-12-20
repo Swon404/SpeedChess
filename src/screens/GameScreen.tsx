@@ -52,12 +52,16 @@ export function GameScreen() {
   const coachLabel =
     mode.kind === "speedrun"
       ? "Speedrun"
+      : mode.kind === "antichess"
+        ? "Antichess coach"
       : mode.kind === "portal"
       ? "Portal coach"
       : mode.kind === "custom" || hasCustomPieces
         ? "Custom coach"
         : "Stockfish coach";
-  const statusDetail = mode.kind === "speedrun"
+  const statusDetail = mode.kind === "antichess"
+    ? "Captures are compulsory. Lose every piece or have no legal move to win."
+    : mode.kind === "speedrun"
     ? mode.category.kind === "queen-chase"
       ? `${queenChaseHits} targets reached. Each target adds 1 second.`
       : mode.category.kind === "knight-tour" || mode.category.kind === "piece-tour"
