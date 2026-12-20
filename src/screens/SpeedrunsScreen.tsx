@@ -208,7 +208,7 @@ export function SpeedrunsScreen() {
 
       {kind === "queen-chase" && (
         <section className="challenge-summary">
-          <strong>10-second start · +3 seconds per target</strong>
+          <strong>10-second start · +1 second per target</strong>
           <span>Move the queen to the marked square before time runs out. Longest survival time wins.</span>
         </section>
       )}

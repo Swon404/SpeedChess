@@ -280,7 +280,8 @@ export function Board({ flipped = false }: Props) {
                   )}
                   {isQueenTarget && (
                     <span className="queen-chase-marker" aria-hidden="true">
-                      TARGET
+                      <span>🎯</span>
+                      <small>TARGET</small>
                     </span>
                   )}
                   {isThreatened && <span className="threat-marker" aria-hidden="true">!</span>}

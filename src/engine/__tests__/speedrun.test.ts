@@ -252,4 +252,17 @@ describe("speedrun foundations", () => {
     expect(queenChaseTarget(123, 0, { file: 3, rank: 3 }))
       .not.toEqual({ file: 3, rank: 3 });
   });
+
+  it("keeps every queen chase target on the board", () => {
+    for (let seed = -20; seed <= 20; seed++) {
+      for (let index = 0; index < 200; index++) {
+        const target = queenChaseTarget(seed, index, { file: 3, rank: 3 });
+        expect(target.file).toBeGreaterThanOrEqual(0);
+        expect(target.file).toBeLessThan(8);
+        expect(target.rank).toBeGreaterThanOrEqual(0);
+        expect(target.rank).toBeLessThan(8);
+        expect(target).not.toEqual({ file: 3, rank: 3 });
+      }
+    }
+  });
 });

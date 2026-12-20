@@ -806,7 +806,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       queenDeadlineRef.current = Math.max(
         now,
         queenDeadlineRef.current ?? now + queenRemainingMs
-      ) + 3000;
+      ) + 1000;
       setQueenRemainingMs(Math.max(0, queenDeadlineRef.current - now));
       setQueenHits(nextHits);
       setQueenTarget(nextTarget);

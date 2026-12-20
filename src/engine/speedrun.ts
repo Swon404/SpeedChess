@@ -44,6 +44,7 @@ export function queenChaseTarget(
   value ^= value << 13;
   value ^= value >>> 17;
   value ^= value << 5;
+  value >>>= 0;
   let squareIndex = value % 63;
   const currentIndex = current.rank * 8 + current.file;
   if (squareIndex >= currentIndex) squareIndex++;

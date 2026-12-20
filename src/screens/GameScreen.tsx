@@ -59,7 +59,7 @@ export function GameScreen() {
         : "Stockfish coach";
   const statusDetail = mode.kind === "speedrun"
     ? mode.category.kind === "queen-chase"
-      ? `${queenChaseHits} targets reached. Each target adds 3 seconds.`
+      ? `${queenChaseHits} targets reached. Each target adds 1 second.`
       : mode.category.kind === "knight-tour" || mode.category.kind === "piece-tour"
       ? `${pieceTourVisitedSquares(state, mode.category.kind === "piece-tour" ? mode.category.piece : "N").size} / 64 squares visited. ${speedrunStarted ? "Run in progress." : "Make the first move to start the clock."}`
       : `${speedrunStarted ? "Run in progress." : "Make the first move to start the clock."}`
@@ -131,6 +131,13 @@ export function GameScreen() {
       </div>
       <div className="board-wrap">
         <Board flipped={flipped} />
+        {mode.kind === "speedrun"
+          && mode.category.kind === "queen-chase"
+          && queenChaseTarget && (
+            <div className="queen-target-banner" key={`${queenChaseTarget.file},${queenChaseTarget.rank}`}>
+              Target {squareName(queenChaseTarget)}
+            </div>
+          )}
         {mode.kind === "speedrun" && mode.category.kind === "queen-chase" ? (
           <div className={`board-countdown speedrun ${queenChaseRemainingMs <= 3000 ? "low" : ""}`}>
             {(queenChaseRemainingMs / 1000).toFixed(1)}s

@@ -7,7 +7,7 @@ import { speedrunCategoryLabel } from "../engine/speedrun";
 export function GameOverModal() {
   const {
     result, mode, players, newGame, state, gamePerformance,
-    ratedMoves, speedrunElapsedMs, speedrunRank, queenChaseHits
+    ratedMoves, speedrunElapsedMs, speedrunRank, queenChaseHits, newSpeedrun
   } = useGame();
   const nav = useNavigate();
   const [dismissed, setDismissed] = useState(false);
@@ -143,9 +143,20 @@ export function GameOverModal() {
             )}
             <div className="game-over-actions">
               {mode.kind === "speedrun" ? (
-                <button className="primary" onClick={() => nav("/speedruns")}>
-                  Speedrun leaderboard
-                </button>
+                <>
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      newSpeedrun(mode.category, players.w);
+                      setDismissed(true);
+                    }}
+                  >
+                    Play again
+                  </button>
+                  <button onClick={() => nav("/speedruns")}>
+                    Speedrun leaderboard
+                  </button>
+                </>
               ) : (
                 <>
                   <button className="primary" onClick={() => newGame(mode, players)}>
