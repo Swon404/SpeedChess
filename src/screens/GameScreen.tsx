@@ -8,6 +8,7 @@ import { MoveList } from "../components/MoveList";
 import { useGame } from "../GameContext";
 import { pieceTourVisitedSquares } from "../engine/speedrun";
 import { squareName } from "../engine/board";
+import { inCheck } from "../engine/rules";
 import { slideDurationMs } from "../engine/animation";
 
 function formatElapsed(milliseconds: number): string {
@@ -39,7 +40,9 @@ export function GameScreen() {
     state.customPiece || (state.customPieces && Object.keys(state.customPieces).length > 0)
   );
   const coachLabel =
-    mode.kind === "four-player"
+    mode.kind === "santa"
+      ? `🎅 Santa Chess - Level ${mode.level}`
+      : mode.kind === "four-player"
       ? "Four-player"
       : mode.kind === "speedrun"
       ? "Speedrun"
@@ -60,8 +63,15 @@ export function GameScreen() {
       : mode.kind === "custom" || hasCustomPieces
         ? "Custom coach"
         : "Stockfish coach";
+  const santaStatus = state.turn === "b" && result.kind === "ongoing"
+    ? "Santa is looking for a way to get checkmated..."
+    : mode.kind === "santa" && result.kind === "ongoing" && inCheck(state, "w")
+      ? "You're in check! You must escape if there is a legal move. Get checkmated to win."
+      : "Get yourself checkmated before Santa. Captures are optional and normal chess rules apply.";
   const statusDetail = mode.kind === "four-player"
     ? "White, Blue, Black, then Red. The last active player wins."
+    : mode.kind === "santa"
+    ? santaStatus
     : mode.kind === "antichess"
     ? "Captures are compulsory. Lose every piece or have no legal move to win."
     : mode.kind === "double-king"

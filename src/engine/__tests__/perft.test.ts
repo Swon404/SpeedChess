@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { chooseBotMove } from "../bot";
 import { disappearingInitialState, doubleKingInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, parseFEN, waterInitialState } from "../board";
-import { allLegalMoves, forfeitMove, gameResult, inCheck, legalMovesFrom, makeMove } from "../rules";
+import { allLegalMoves, forfeitMove, gameResult, inCheck, legalMovesFrom, makeMove, santaGameResult } from "../rules";
 
 function perft(state: ReturnType<typeof initialState>, depth: number): number {
   if (depth === 0) return 1;
@@ -449,5 +450,65 @@ describe("game results", () => {
     const state = parseFEN("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
     expect(allLegalMoves(state)).toHaveLength(0);
     expect(gameResult(state)).toEqual({ kind: "stalemate" });
+  });
+});
+
+
+describe("Antichess compulsory captures", () => {
+  it("allows only the bishop to capture after 1. d4 Nh6, then lets Santa move", () => {
+    let state = initialState();
+    state.variant = "antichess";
+    const d4 = legalMovesFrom(state, { file: 3, rank: 1 }).find((move) => move.to.rank === 3)!;
+    state = makeMove(state, d4);
+    const nh6 = legalMovesFrom(state, { file: 6, rank: 7 }).find((move) => move.to.file === 7 && move.to.rank === 5)!;
+    state = makeMove(state, nh6);
+    const moves = allLegalMoves(state);
+    expect(moves).toHaveLength(1);
+    expect(moves[0]).toMatchObject({ from: { file: 2, rank: 0 }, to: { file: 7, rank: 5 }, captured: "N" });
+    expect(legalMovesFrom(state, { file: 2, rank: 0 })).toEqual(moves);
+    expect(legalMovesFrom(state, { file: 4, rank: 1 })).toEqual([]);
+    state = makeMove(state, moves[0]);
+    expect(state.turn).toBe("b");
+    expect(gameResult(state).kind).toBe("ongoing");
+    expect(allLegalMoves(state).length).toBeGreaterThan(0);
+  });
+});
+
+
+describe("Santa Chess", () => {
+  it("helps the player get checkmated on level 1 but avoids checkmating them on level 5", async () => {
+    const state = parseFEN("8/8/8/8/8/5kq1/8/7K b - - 0 1");
+    const easy = await chooseBotMove(state, 1, { santa: true, seed: 1 });
+    expect(santaGameResult(makeMove(state, easy!))).toEqual({ kind: "checkmate", winner: "w" });
+    const hard = await chooseBotMove(state, 5, { santa: true, seed: 1 });
+    expect(santaGameResult(makeMove(state, hard!))).not.toEqual({ kind: "checkmate", winner: "w" });
+  });
+  it("offers a legal present when possible", async () => {
+    const initial = initialState();
+    const state = makeMove(initial, legalMovesFrom(initial, { file: 3, rank: 1 }).find((move) => move.to.rank === 3)!);
+    const move = await chooseBotMove(state, 3, { santa: true, seed: 1 });
+    expect(allLegalMoves(state)).toContainEqual(move);
+    expect(allLegalMoves(makeMove(state, move!)).some((reply) => reply.captured)).toBe(true);
+  });
+  it("makes presents optional after 1. d4 Nh6", () => {
+    let state = initialState();
+    state = makeMove(state, legalMovesFrom(state, { file: 3, rank: 1 }).find((move) => move.to.rank === 3)!);
+    state = makeMove(state, legalMovesFrom(state, { file: 6, rank: 7 }).find((move) => move.to.file === 7 && move.to.rank === 5)!);
+    expect(legalMovesFrom(state, { file: 2, rank: 0 }).some((move) => move.captured === "N")).toBe(true);
+    expect(legalMovesFrom(state, { file: 4, rank: 1 }).some((move) => !move.captured)).toBe(true);
+    expect(santaGameResult(state).kind).toBe("ongoing");
+  });
+
+  it("requires the player to escape check", () => {
+    const state = parseFEN("k3r3/8/8/8/8/8/P7/4K3 w - - 0 1");
+    expect(inCheck(state, "w")).toBe(true);
+    expect(legalMovesFrom(state, { file: 0, rank: 1 })).toEqual([]);
+    expect(santaGameResult(state).kind).toBe("ongoing");
+  });
+
+  it("awards the win to the checkmated player and keeps stalemate a draw", () => {
+    expect(santaGameResult(parseFEN("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1"))).toEqual({ kind: "checkmate", winner: "b" });
+    expect(santaGameResult(parseFEN("8/8/8/8/8/6k1/6q1/7K w - - 0 1"))).toEqual({ kind: "checkmate", winner: "w" });
+    expect(santaGameResult(parseFEN("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"))).toEqual({ kind: "stalemate" });
   });
 });

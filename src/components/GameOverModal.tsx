@@ -42,6 +42,10 @@ export function GameOverModal() {
       ? "The defender captured your last pawn. This attempt was not added to the leaderboard."
       : "This attempt was not added to the leaderboard.";
     emoji = "↺";
+  } else if (mode.kind === "santa" && result.kind === "checkmate") {
+    title = result.winner === "w" ? "You outsmarted Santa!" : "Santa wins!";
+    subtitle = result.winner === "w" ? "Santa checkmated you. You lost the chess game and won Santa Chess!" : "You checkmated Santa. He wins Santa Chess!";
+    emoji = "🎅";
   } else if (result.kind === "checkmate" || result.kind === "timeout") {
     const winnerName = playerName(result.winner);
     const loserName = result.winner === "w" ? players.b : players.w;
@@ -73,11 +77,11 @@ export function GameOverModal() {
     emoji = "🤝";
   }
 
-  const isSpeedrun = mode.kind === "speedrun";
-  const performanceCards = isSpeedrun
-    ? []
-    : [gamePerformance.w, gamePerformance.b].filter((entry) => !!entry);
-  const overallGrades = isSpeedrun ? [] : ratedMoves.map((move) => move.grade);
+  const showRatings = mode.kind !== "speedrun" && mode.kind !== "santa";
+  const performanceCards = showRatings
+    ? [gamePerformance.w, gamePerformance.b].filter((entry) => !!entry)
+    : [];
+  const overallGrades = showRatings ? ratedMoves.map((move) => move.grade) : [];
   const overallSummary = overallGrades.length > 0 ? summarizeMoveGrades(overallGrades) : null;
   const speedrunTime = `${(speedrunElapsedMs / 1000).toFixed(2)}s`;
 
@@ -182,7 +186,7 @@ export function GameOverModal() {
                   )}>
                     Rematch
                   </button>
-                  {mode.kind !== "four-player" && <button onClick={() => newGame(
+                  {mode.kind !== "four-player" && mode.kind !== "santa" && <button onClick={() => newGame(
                     mode,
                     { w: players.b, b: players.w },
                     activeCustomGame ? { customGame: activeCustomGame } : undefined

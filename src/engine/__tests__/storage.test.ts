@@ -6,10 +6,13 @@ import {
   loadNewGameSetup,
   recordResult,
   saveNewGameSetup,
+  saveActiveSession,
   type NewGameSetup,
   type Store
 } from "../storage";
 import { disappearingInitialState, fourPlayerInitialState, initialState, medusaInitialState } from "../board";
+
+import { legalMovesFrom, makeMove } from "../rules";
 
 function installStorage(raw?: string) {
   const values = new Map<string, string>();
@@ -307,4 +310,20 @@ describe("active session recovery", () => {
     expect(loadActiveSession()).toBeNull();
     expect(localStorage.getItem("speedchess.v1.active")).toBeNull();
   });
+});
+
+it("restores the legal moves of an old Santa Chess session as normal chess", () => {
+  installStorage();
+  const initial = initialState();
+  initial.variant = "antichess";
+  const first = makeMove(initial, legalMovesFrom(initial, { file: 3, rank: 1 }).find((move) => move.to.rank === 3)!);
+  const second = makeMove(first, legalMovesFrom(first, { file: 6, rank: 7 }).find((move) => move.to.file === 7 && move.to.rank === 5)!);
+  saveActiveSession({ mode: { kind: "santa", level: 1 }, players: { w: "Player", b: "Santa" }, stack: [initial, first, second], timeLeft: 10, savedAt: 1 });
+  const restored = loadActiveSession()!;
+  expect(restored.mode.kind).toBe("santa");
+  expect(restored.timeLeft).toBeNull();
+  expect(restored.stack).toHaveLength(3);
+  expect(restored.stack[2].variant).toBeUndefined();
+  expect(restored.stack[2].board).toEqual(second.board);
+  expect(legalMovesFrom(restored.stack[2], { file: 4, rank: 1 }).length).toBeGreaterThan(0);
 });

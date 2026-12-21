@@ -36,8 +36,8 @@ export function MoveList() {
         {rows.map((r) => (
           <li key={r.n}>
             <span className="move-num">{r.n}.</span>
-            <MoveCell move={r.w} />
-            <MoveCell move={r.b} />
+            <MoveCell move={r.w} showRating={mode.kind !== "santa"} />
+            <MoveCell move={r.b} showRating={mode.kind !== "santa"} />
           </li>
         ))}
       </ol>
@@ -45,8 +45,9 @@ export function MoveList() {
   );
 }
 
-function MoveCell({ move }: { move: RatedMoveEntry | null }) {
+function MoveCell({ move, showRating }: { move: RatedMoveEntry | null; showRating: boolean }) {
   if (!move) return <span className="move-cell move-cell-empty">-</span>;
+  if (!showRating) return <span className={`move-cell move-cell-${move.color}`}><span className="move-san">{move.san || "-"}</span></span>;
   return (
     <span className={`move-cell move-cell-${move.color}`} title={`${move.playerName}: ${move.title} · ${move.score}/100`}>
       <span className="move-san">{move.san || "-"}</span>

@@ -1,4 +1,6 @@
-import type { Color, CustomPieceDef, GameState, PieceType } from "./board";
+import { initialState, type Color, type CustomPieceDef, type GameState, type PieceType } from "./board";
+import { legalMovesFrom, makeMove, gameResult } from "./rules";
+import { toSAN } from "./notation";
 import type {
   RecordedRunMove,
   SpeedrunCategory,
@@ -48,7 +50,7 @@ export interface SavedCustomGame {
   customPieceDef?: CustomPieceDef;
 }
 
-export type NewGameKind = "two-player" | "bot" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player" | "portal" | "custom";
+export type NewGameKind = "two-player" | "bot" | "santa" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player" | "portal" | "custom";
 
 export interface NewGameSetup {
   kind: NewGameKind;
@@ -75,7 +77,7 @@ export function loadNewGameSetup(): Partial<NewGameSetup> {
     const value: unknown = JSON.parse(raw);
     if (!isRecord(value)) throw new Error("New Game setup is not an object");
     const setup: Partial<NewGameSetup> = {};
-    const kinds: NewGameKind[] = ["two-player", "bot", "antichess", "double-king", "medusa", "lava", "water", "disappearing", "four-player", "portal", "custom"];
+    const kinds: NewGameKind[] = ["two-player", "bot", "santa", "antichess", "double-king", "medusa", "lava", "water", "disappearing", "four-player", "portal", "custom"];
     if (typeof value.kind === "string" && kinds.includes(value.kind as NewGameKind)) setup.kind = value.kind as NewGameKind;
     if (typeof value.level === "number" && Number.isInteger(value.level) && value.level >= 1 && value.level <= 20) setup.level = value.level;
     if (typeof value.timer === "number" && Number.isSafeInteger(value.timer) && value.timer >= 0) setup.timer = value.timer;
@@ -604,6 +606,7 @@ export interface ActiveSession {
   mode:
     | { kind: "two-player" }
     | { kind: "bot"; level: number }
+    | { kind: "santa"; level: number }
     | { kind: "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing"; level: number; opponent?: "bot" | "two-player"; passRemovedSquares?: boolean }
     | { kind: "four-player"; bots?: Partial<Record<"w" | "b" | "r" | "u", number>> }
     | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; adjacencyRule?: boolean; portalMax?: number }
@@ -821,7 +824,7 @@ function normalizeGameState(value: unknown): GameState | null {
 function isActiveMode(value: unknown): value is ActiveSession["mode"] {
   if (!isRecord(value)) return false;
   if (value.kind === "two-player") return true;
-  if (value.kind === "bot") {
+  if (value.kind === "bot" || value.kind === "santa") {
     return typeof value.level === "number" && Number.isFinite(value.level);
   }
   if (value.kind === "antichess" || value.kind === "double-king" || value.kind === "medusa" || value.kind === "lava" || value.kind === "water" || value.kind === "disappearing") {
@@ -879,6 +882,22 @@ export function loadActiveSession(): ActiveSession | null {
       clearActiveSession();
       return null;
     }
+    // Old Santa sessions used antichess rules. Keep the longest legal standard
+    // chess prefix so a refresh can resume the game under the corrected rules.
+    let restoredStack = stack as GameState[];
+    if (parsed.mode.kind === "santa" && restoredStack.some((state) => state.variant === "antichess")) {
+      const history = restoredStack[restoredStack.length - 1].history;
+      let state = initialState();
+      restoredStack = [state];
+      for (const oldMove of history) {
+        if (oldMove.from.file < 0 || gameResult(state).kind !== "ongoing") break;
+        const move = legalMovesFrom(state, oldMove.from).find((candidate) =>
+          candidate.to.file === oldMove.to.file && candidate.to.rank === oldMove.to.rank && candidate.promotion === oldMove.promotion);
+        if (!move) break;
+        state = makeMove(state, { ...move, san: toSAN(state, move) });
+        restoredStack.push(state);
+      }
+    }
     return {
       mode: parsed.mode,
       customGame: normalizeSavedCustomGame(parsed.customGame),
@@ -888,8 +907,8 @@ export function loadActiveSession(): ActiveSession | null {
         r: parsed.players.r as string | undefined,
         u: parsed.players.u as string | undefined
       },
-      stack: stack as GameState[],
-      timeLeft: parsed.timeLeft === null
+      stack: restoredStack,
+      timeLeft: parsed.mode.kind === "santa" || parsed.timeLeft === null
         ? null
         : Math.max(0, parsed.timeLeft as number),
       savedAt: parsed.savedAt

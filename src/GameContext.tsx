@@ -5,7 +5,7 @@ import {
   Color, CustomPieceDef, GameState, Move, PieceType, Square, cloneState, disappearingInitialState, doubleKingInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, waterInitialState, pieceAt, positionKey
 } from "./engine/board";
 import {
-  forfeitMove, gameResult, inCheck, legalMovesFrom, makeMove
+  forfeitMove, gameResult, inCheck, legalMovesFrom, makeMove, santaGameResult
 } from "./engine/rules";
 import {
   createBotSeed,
@@ -44,6 +44,7 @@ import {
 type Mode =
   | { kind: "two-player" }
   | { kind: "bot"; level: number }
+  | { kind: "santa"; level: number }
   | { kind: "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing"; level: number; opponent?: "bot" | "two-player"; passRemovedSquares?: boolean }
   | { kind: "four-player"; bots?: Partial<Record<Color, number>> }
   | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; portalMax?: number }
@@ -251,7 +252,7 @@ function botLevelOf(m: Mode): number | null {
     if (m.category.kind === "pawn-army") return m.category.botLevel;
     return null;
   }
-  if (m.kind === "bot") return m.level;
+  if (m.kind === "bot" || m.kind === "santa") return m.level;
   if (m.kind === "portal" && typeof m.opponent !== "string" && m.opponent.kind === "bot") {
     return m.opponent.level;
   }
@@ -326,6 +327,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const state = stack[stack.length - 1];
   const [selected, setSelected] = useState<Square | null>(null);
   const [timeLeft, setTimeLeft] = useState<number>(() => {
+    if (restored?.mode.kind === "santa") return Infinity;
     if (restored && restored.timeLeft !== null && Number.isFinite(restored.timeLeft)) {
       return restored.timeLeft as number;
     }
@@ -432,6 +434,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [stack, state.history.length, players, ratedMovesVersion]);
 
   const result = useMemo(() => {
+    if (mode.kind === "santa") return santaGameResult(state);
     if (mode.kind !== "speedrun") return gameResult(state);
     if (
       mode.category.kind === "queen-chase"
@@ -619,19 +622,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const settingChanged = t !== lastTimerSettingRef.current;
     lastHistLenRef.current = state.history.length;
     lastTimerSettingRef.current = t;
-    if (noTimerRef.current) {
+    if (noTimerRef.current || mode.kind === "santa") {
       setTimeLeft(Infinity);
       return;
     }
     if (histChanged || settingChanged) {
       setTimeLeft(t > 0 ? t : Infinity);
     }
-  }, [state.history.length, store.settings.timerSeconds]);
+  }, [state.history.length, store.settings.timerSeconds, mode.kind]);
 
   // Tick timer
   useEffect(() => {
     if (!hasCurrentGame) return;
-    if (mode.kind === "speedrun") return;
+    if (mode.kind === "speedrun" || mode.kind === "santa") return;
     if (result.kind !== "ongoing") return;
     if (paused) return;
     if (!Number.isFinite(timeLeft)) return;
@@ -642,7 +645,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
     const id = setTimeout(() => setTimeLeft((t) => t - 1), 1000);
     return () => clearTimeout(id);
-  }, [hasCurrentGame, timeLeft, isBotThinking, result.kind, paused]);
+  }, [hasCurrentGame, timeLeft, isBotThinking, result.kind, paused, mode.kind]);
 
   // Bot move
   useEffect(() => {
@@ -664,6 +667,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           seed: mode.kind === "speedrun" ? mode.botSeed : undefined,
           forceLastPawnCapture:
             mode.kind === "speedrun" && mode.category.kind === "pawn-army",
+          santa: mode.kind === "santa",
           fast: mode.kind === "speedrun",
           maxThinkMs: mode.kind === "speedrun" ? 120 : undefined
         });
@@ -671,7 +675,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (move) {
           const moveIndex = state.history.length;
           const san = toSAN(state, move);
-          if (mode.kind === "four-player") {
+          if (mode.kind === "four-player" || mode.kind === "santa") {
             dispatch({ type: "make", move, san });
             return;
           }
@@ -752,7 +756,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         ? result.winner
         : null;
     const updated = cloneStore(storeRef.current);
-    const timerSeconds = storeRef.current.settings.timerSeconds;
+    const timerSeconds = mode.kind === "santa" ? 0 : storeRef.current.settings.timerSeconds;
     const lvl = botLevelOf(mode);
     const summaries = {
       w: isHumanControlledColor(mode, "w") ? summarizeMoveGrades(moveGradesRef.current.w) : null,
@@ -884,7 +888,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const moveIndex = state.history.length;
     const san = toSAN(state, move);
     const shouldRateMove =
-      mode.kind !== "speedrun" && mode.kind !== "antichess" && mode.kind !== "four-player" && isHumanControlledColor(mode, mover);
+      mode.kind !== "speedrun" && mode.kind !== "antichess" && mode.kind !== "santa" && mode.kind !== "four-player" && isHumanControlledColor(mode, mover);
     if (shouldRateMove) {
       updateRatedMoveCache(moveIndex, pendingRatedMove(move, moveIndex + 1, san), moveIndex + 1);
     }
@@ -997,7 +1001,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
             : "Player 2";
     setPlayers({
       w: p?.w ?? defaultW,
-      b: p?.b ?? defaultB,
+      b: m.kind === "santa" ? "Santa" : p?.b ?? defaultB,
       r: p?.r ?? "Red",
       u: p?.u ?? "Blue"
     });
@@ -1056,11 +1060,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
     // updates settings immediately before calling newGame (e.g. the New Game
     // screen), so reading storeRef gives us the value they just picked
     // instead of the stale closure-captured one.
-    const t = opts?.timerSeconds ?? storeRef.current.settings.timerSeconds;
+    const t = m.kind === "santa" ? 0 : opts?.timerSeconds ?? storeRef.current.settings.timerSeconds;
     setTimeLeft(t > 0 ? t : Infinity);
   }, [activeProfile, result.kind, state.history.length]);
 
-  const forfeit = useCallback(() => dispatch({ type: "forfeit" }), []);
+  const forfeit = useCallback(() => {
+    if (mode.kind !== "santa") dispatch({ type: "forfeit" });
+  }, [mode.kind]);
 
   const newSpeedrun = useCallback((category: SpeedrunCategory, playerName?: string) => {
     const initial = createSpeedrunState(category);
@@ -1133,7 +1139,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const requestHint = useCallback(() => {
     (async () => {
-      const best = await chooseBotMove(state, 5, { allowExternal: mode.kind === "bot" });
+      const best = await chooseBotMove(state, 5, { allowExternal: mode.kind === "bot", santa: mode.kind === "santa" });
       if (best) setHint(best);
     })();
   }, [state, mode.kind]);
@@ -1240,7 +1246,7 @@ function isHumanControlledColor(mode: Mode, color: Color): boolean {
   if (mode.kind === "antichess" || mode.kind === "double-king" || mode.kind === "medusa" || mode.kind === "lava" || mode.kind === "water" || mode.kind === "disappearing") return mode.opponent === "two-player" || color === "w";
   if (mode.kind === "four-player") return mode.bots?.[color] === undefined;
   if (mode.kind === "speedrun") return color === "w";
-  if (mode.kind === "bot") return color === "w";
+  if (mode.kind === "bot" || mode.kind === "santa") return color === "w";
   if (mode.kind === "portal") {
     if (typeof mode.opponent === "string") return true;
     return color === "w";

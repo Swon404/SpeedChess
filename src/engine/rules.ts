@@ -796,7 +796,13 @@ export function allLegalMoves(state: GameState): Move[] {
   for (let r = 0; r < boardHeight(state); r++) for (let f = 0; f < boardWidth(state); f++) {
     const p = state.board[r][f];
     if (!p || p.color !== state.turn) continue;
-    out.push(...legalMovesFrom(state, { file: f, rank: r }));
+    const from = { file: f, rank: r };
+    if (state.variant === "antichess") out.push(...pseudoMovesFrom(state, from));
+    else out.push(...legalMovesFrom(state, from));
+  }
+  if (state.variant === "antichess") {
+    const captures = out.filter((move) => move.captured);
+    if (captures.length > 0) return captures;
   }
   return out;
 }
@@ -856,6 +862,13 @@ export function gameResult(state: GameState): GameResult {
   if (isInsufficientMaterial(state)) return { kind: "insufficient" };
   if (isThreefoldRepetition(state)) return { kind: "threefold" };
   return { kind: "ongoing" };
+}
+
+/** Santa Chess uses ordinary legal moves, but the checkmated player wins. */
+export function santaGameResult(state: GameState): GameResult {
+  const result = gameResult(state);
+  if (result.kind === "checkmate") return { kind: "checkmate", winner: opposite(result.winner) };
+  return result;
 }
 
 function hasAntichessCapture(state: GameState): boolean {

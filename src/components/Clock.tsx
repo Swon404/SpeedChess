@@ -4,8 +4,8 @@ import { FOUR_PLAYER_ORDER } from "../engine/board";
 const TIMER_OPTIONS = [0, 10, 30, 60, 120] as const;
 
 export function Clock() {
-  const { timeLeft, state, store, players, updateSetting } = useGame();
-  const current = store.settings.timerSeconds;
+  const { timeLeft, state, store, players, mode, updateSetting } = useGame();
+  const current = mode.kind === "santa" ? 0 : store.settings.timerSeconds;
   const off = current === 0;
   const secs = off || !isFinite(timeLeft) ? null : Math.max(0, timeLeft);
   const low = secs !== null && secs <= 5;
@@ -28,7 +28,7 @@ export function Clock() {
 
   return (
     <div className="clock">
-      <button className={`timer-control ${off ? "off" : "on"}`} onClick={cycleTimer} title="Tap to change timer per move">
+      <button className={`timer-control ${off ? "off" : "on"}`} onClick={cycleTimer} disabled={mode.kind === "santa"} title={mode.kind === "santa" ? "Santa Chess is untimed" : "Tap to change timer per move"}>
         {label}
       </button>
       {!fourPlayer && <><div className={`clock-side ${state.turn === "w" ? "active" : ""}`}>

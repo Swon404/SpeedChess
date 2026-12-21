@@ -44,7 +44,7 @@ export function NewGameScreen() {
   }, [kind, level, timer, whiteName, blackName, redName, blueName, variantOpponent,
     passRemovedSquares, fourBots, portalCreator, portalOpponentKind, portalMax, customGame, customOpponent]);
 
-  const maxLevel = kind === "bot" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? 20 : 10;
+  const maxLevel = kind === "santa" ? 5 : kind === "bot" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? 20 : 10;
   useEffect(() => {
     if (level > maxLevel) setLevel(maxLevel);
   }, [level, maxLevel]);
@@ -68,10 +68,10 @@ export function NewGameScreen() {
   };
 
   const start = () => {
-    if (!timerValid) return;
+    if (!timerValid && kind !== "santa") return;
     const timerOptions = { timerSeconds: timer };
 
-    updateSetting("timerSeconds", timer);
+    if (kind !== "santa") updateSetting("timerSeconds", timer);
     updateSetting("portalCreatorDefault", portalCreator);
     updateSetting("portalOpponentDefault", portalOpponentKind);
     updateSetting("portalMaxDefault", portalMax);
@@ -85,6 +85,8 @@ export function NewGameScreen() {
       newGame({ kind: "two-player" }, { w, b }, timerOptions);
     } else if (kind === "bot") {
       newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+    } else if (kind === "santa") {
+      newGame({ kind: "santa", level: Math.min(level, 5) }, { w, b: "Santa" });
     } else if (kind === "antichess") {
       newGame({ kind: "antichess", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "double-king") {
@@ -143,7 +145,7 @@ export function NewGameScreen() {
     (kind === "portal" && portalOpponentKind === "two-player") ||
     (kind === "custom" && customOpponent === "two-player");
   const showLevel =
-    kind === "bot" ||
+    kind === "santa" || kind === "bot" ||
     (isVariant && variantOpponent === "bot") ||
     (kind === "four-player" && Object.values(fourBots).some(Boolean)) ||
     (kind === "portal" && portalOpponentKind === "bot") ||
@@ -166,6 +168,7 @@ export function NewGameScreen() {
         <div className="mode-card-grid">
           {([
             ["bot", "Play the bot", "Play against a selected difficulty"],
+            ["santa", "🎅 Santa Chess", "Santa offers presents. Get checkmated before he does!"],
             ["antichess", "Antichess", "Lose every piece to win"],
             ["double-king", "Double King", "Defeat both red and blue kings"],
             ["medusa", "Medusa", "Knights turn captured squares to stone"],
@@ -355,7 +358,8 @@ export function NewGameScreen() {
       {/* Bot difficulty */}
       {showLevel && (
         <section>
-          <h3>Bot difficulty</h3>
+          <h3>{kind === "santa" ? "Santa difficulty" : "Bot difficulty"}</h3>
+          {kind === "santa" && <p className="hint">Get checkmated to win. Level 1 helps checkmate you, level 2 sometimes helps, and levels 3-5 make Santa increasingly determined to lose.</p>}
           {kind === "bot" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? (
             <div className="bot-level-groups">
               <div className="bot-level-group">
@@ -386,7 +390,7 @@ export function NewGameScreen() {
       )}
 
       {/* Timer */}
-      <section>
+      {kind !== "santa" && <section>
         <h3>Timer per move</h3>
         <TimerPicker
           value={timer}
@@ -394,10 +398,10 @@ export function NewGameScreen() {
           onValidityChange={setTimerValid}
         />
         <p className="hint">If time runs out, that move is forfeited and the opponent plays.</p>
-      </section>
+      </section>}
 
       <div className="setup-action-bar">
-        <button className="primary" onClick={start} disabled={!timerValid}>Start game</button>
+        <button className="primary" onClick={start} disabled={kind !== "santa" && !timerValid}>Start game</button>
       </div>
     </main>
   );

@@ -30,6 +30,8 @@ export function Controls() {
         : checkNow
           ? `Check — ${currentPlayer} to move`
           : `${currentPlayer} to move`
+      : mode.kind === "santa" && result.kind === "checkmate"
+      ? `${result.winner === "w" ? players.w : "Santa"} was checkmated and wins Santa Chess!`
       : result.kind === "checkmate"
       ? `Checkmate — ${
           result.winner === "w" ? players.w
