@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { chooseBotMove } from "../bot";
-import { disappearingInitialState, doubleKingInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, parseFEN, waterInitialState } from "../board";
-import { allLegalMoves, forfeitMove, gameResult, inCheck, legalMovesFrom, makeMove, santaGameResult } from "../rules";
+import { disappearingInitialState, doubleKingInitialState, extremeInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, parseFEN, waterInitialState } from "../board";
+import { allLegalMoves, forfeitMove, gameResult, inCheck, isSquareAttacked, legalMovesFrom, makeMove, santaGameResult } from "../rules";
 
 function perft(state: ReturnType<typeof initialState>, depth: number): number {
   if (depth === 0) return 1;
@@ -510,5 +510,83 @@ describe("Santa Chess", () => {
     expect(santaGameResult(parseFEN("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1"))).toEqual({ kind: "checkmate", winner: "b" });
     expect(santaGameResult(parseFEN("8/8/8/8/8/6k1/6q1/7K w - - 0 1"))).toEqual({ kind: "checkmate", winner: "w" });
     expect(santaGameResult(parseFEN("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"))).toEqual({ kind: "stalemate" });
+  });
+});
+
+
+describe("Extreme Chess", () => {
+  function extremeFen(fen: string) {
+    const state = parseFEN(fen);
+    state.variant = "extreme";
+    return state;
+  }
+
+  it("starts with normal pieces, legal moves, and four-square pawn jumps for both sides", () => {
+    const state = extremeInitialState();
+    expect(inCheck(state, "w")).toBe(false);
+    expect(inCheck(state, "b")).toBe(false);
+    expect(legalMovesFrom(state, { file: 3, rank: 1 }).map((move) => move.to.rank)).toEqual([2, 3, 4, 5]);
+    expect(legalMovesFrom({ ...state, turn: "b" }, { file: 3, rank: 6 }).map((move) => move.to.rank)).toEqual([5, 4, 3, 2]);
+    expect(gameResult(state).kind).toBe("ongoing");
+  });
+
+  it("lets pawns jump over blockers on the first move but land only on empty forward squares", () => {
+    const state = extremeFen("7k/8/8/8/3p4/3P4/3P4/K7 w - - 0 1");
+    const moves = legalMovesFrom(state, { file: 3, rank: 1 });
+    expect(moves.map((move) => move.to.rank)).toEqual([4, 5]);
+    const next = makeMove(state, moves[0]);
+    expect(next.board[2][3]?.type).toBe("P");
+    expect(next.board[3][3]?.color).toBe("b");
+    expect(legalMovesFrom({ ...next, turn: "w" }, { file: 3, rank: 4 }).map((move) => move.to.rank)).toEqual([5]);
+  });
+
+  it.each([
+    ["R", "7k/8/3p4/3P4/3R4/8/8/K7 w - - 0 1", { file: 3, rank: 6 }, { file: 3, rank: 5 }],
+    ["N", "7k/8/3p4/3P4/3N4/8/8/K7 w - - 0 1", { file: 3, rank: 6 }, { file: 3, rank: 5 }],
+    ["B", "8/7k/5p2/4P3/8/2B5/8/K7 w - - 0 1", { file: 6, rank: 6 }, { file: 5, rank: 5 }],
+    ["Q", "8/7k/5p2/4P3/8/2Q5/8/K7 w - - 0 1", { file: 6, rank: 6 }, { file: 5, rank: 5 }]
+  ] as const)("lets the %s jump intervening pieces and capture only on landing", (piece, fen, jumpTo, captureAt) => {
+    const state = extremeFen(fen);
+    const from = piece === "R" || piece === "N" ? { file: 3, rank: 3 } : { file: 2, rank: 2 };
+    const moves = legalMovesFrom(state, from);
+    expect(moves).toContainEqual(expect.objectContaining({ to: jumpTo }));
+    expect(moves).toContainEqual(expect.objectContaining({ to: captureAt, captured: "P" }));
+    const jump = moves.find((move) => move.to.file === jumpTo.file && move.to.rank === jumpTo.rank)!;
+    expect(makeMove(state, jump).board[captureAt.rank][captureAt.file]?.color).toBe("b");
+    expect(isSquareAttacked(state, jumpTo, "w")).toBe(true);
+  });
+
+  it("preserves knight jumps for knights and adds them to queens", () => {
+    for (const piece of ["N", "Q"]) {
+      const state = extremeFen(`7k/8/8/8/3${piece}4/8/8/K7 w - - 0 1`);
+      const target = { file: 5, rank: 4 };
+      expect(legalMovesFrom(state, { file: 3, rank: 3 })).toContainEqual(expect.objectContaining({ to: target }));
+      expect(isSquareAttacked(state, target, "w")).toBe(true);
+    }
+  });
+
+  it("lets kings jump one or two squares but forbids landing in check or on friendly pieces", () => {
+    const state = extremeFen("7k/8/8/3P4/3K4/8/8/8 w - - 0 1");
+    const moves = legalMovesFrom(state, { file: 3, rank: 3 });
+    expect(moves).toContainEqual(expect.objectContaining({ to: { file: 3, rank: 5 } }));
+    expect(moves).toContainEqual(expect.objectContaining({ to: { file: 2, rank: 3 } }));
+    expect(moves).not.toContainEqual(expect.objectContaining({ to: { file: 3, rank: 4 } }));
+    expect(moves).not.toContainEqual(expect.objectContaining({ to: { file: 5, rank: 5 } }));
+    expect(isSquareAttacked(state, { file: 3, rank: 5 }, "w")).toBe(true);
+  });
+
+  it("recognizes checks through blockers, checkmate, and strengthened minor pieces", () => {
+    const checked = extremeFen("k3n3/4p3/8/8/8/4P3/8/4K3 w - - 0 1");
+    expect(inCheck(checked, "w")).toBe(true);
+    expect(legalMovesFrom(checked, { file: 4, rank: 2 })).toEqual([]);
+    expect(gameResult(extremeFen("8/8/8/4k3/8/2q5/8/K7 w - - 0 1"))).toEqual({ kind: "checkmate", winner: "b" });
+    expect(gameResult(extremeFen("7k/8/8/8/3N4/8/8/K7 w - - 0 1")).kind).toBe("ongoing");
+  });
+
+  it("chooses a legal bot move even at the highest level", async () => {
+    const state = extremeInitialState();
+    const move = await chooseBotMove(state, 20, { seed: 1, allowExternal: false });
+    expect(allLegalMoves(state)).toContainEqual(move);
+    expect(inCheck(makeMove(state, move!), "w")).toBe(false);
   });
 });

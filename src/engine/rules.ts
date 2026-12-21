@@ -31,6 +31,10 @@ const KNIGHT_DIRS: Dir[] = [
 const BISHOP_DIRS: Dir[] = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 const ROOK_DIRS: Dir[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const KING_DIRS: Dir[] = [...BISHOP_DIRS, ...ROOK_DIRS];
+const EXTREME_KING_DIRS: Dir[] = [
+  ...KING_DIRS,
+  ...KING_DIRS.map(([df, dr]): Dir => [df * 2, dr * 2])
+];
 
 /** Portal Chess: returns "w"/"b" if `sq` hosts an active portal, else null. */
 export function portalAt(state: GameState, sq: Square): Color | null {
@@ -123,7 +127,7 @@ function slidingMoves(state: GameState, from: Square, dirs: Dir[], piece: Piece)
         if (target.color !== piece.color) {
           out.push({ from, to: cur, piece: piece.type, color: piece.color, captured: target.type });
         }
-        break;
+        if (state.variant !== "extreme") break;
       }
       cur = add(cur, d);
     }
@@ -185,7 +189,13 @@ function pawnMoves(state: GameState, from: Square, piece: Piece): Move[] {
   const startRank = piece.color === "w" ? 1 : height - 2;
   const promoRank = piece.color === "w" ? height - 1 : 0;
   const oneStep = { file: from.file, rank: from.rank + dir };
-  if (inBounds(oneStep, state) && !isStoneSquare(state, oneStep) && !isRemovedSquare(state, oneStep) && !pieceAt(state, oneStep)) {
+  if (state.variant === "extreme") {
+    const distance = from.rank === startRank ? 4 : 1;
+    for (let step = 1; step <= distance; step++) {
+      const to = { file: from.file, rank: from.rank + step * dir };
+      if (inBounds(to, state) && !pieceAt(state, to)) pushPawn(out, from, to, piece, promoRank);
+    }
+  } else if (inBounds(oneStep, state) && !isStoneSquare(state, oneStep) && !isRemovedSquare(state, oneStep) && !pieceAt(state, oneStep)) {
     pushPawn(out, from, oneStep, piece, promoRank, undefined, state.variant === "antichess");
     if (from.rank === startRank) {
       const twoStep = { file: from.file, rank: from.rank + 2 * dir };
@@ -305,12 +315,17 @@ export function pseudoMovesFrom(state: GameState, from: Square): Move[] {
   if (!p) return [];
   switch (p.type) {
     case "P": return pawnMoves(state, from, p);
-    case "N": return stepMoves(state, from, KNIGHT_DIRS, p);
+    case "N": return state.variant === "extreme"
+      ? [...stepMoves(state, from, KNIGHT_DIRS, p), ...slidingMoves(state, from, ROOK_DIRS, p)]
+      : stepMoves(state, from, KNIGHT_DIRS, p);
     case "B": return slidingMoves(state, from, BISHOP_DIRS, p);
     case "R": return slidingMoves(state, from, ROOK_DIRS, p);
-    case "Q": return slidingMoves(state, from, KING_DIRS, p);
+    case "Q": return state.variant === "extreme"
+      ? [...slidingMoves(state, from, KING_DIRS, p), ...stepMoves(state, from, KNIGHT_DIRS, p)]
+      : slidingMoves(state, from, KING_DIRS, p);
     case "K": {
       const base = stepMoves(state, from, KING_DIRS, p);
+      if (state.variant === "extreme") return stepMoves(state, from, EXTREME_KING_DIRS, p);
       if (state.variant === "antichess") return base;
       // Castling
       const rank = p.color === "w" ? 0 : boardHeight(state) - 1;
@@ -358,6 +373,7 @@ export function pseudoMovesFrom(state: GameState, from: Square): Move[] {
 
 export function isSquareAttacked(state: GameState, sq: Square, by: Color): boolean {
   if (state.eliminatedColors?.includes(by)) return false;
+  const extreme = state.variant === "extreme";
   // Pawns
   const [df, dr] = pawnDirection(by);
   for (const side of [-1, 1]) {
@@ -372,10 +388,10 @@ export function isSquareAttacked(state: GameState, sq: Square, by: Color): boole
   for (const d of KNIGHT_DIRS) {
     const from = add(sq, d);
     const p = pieceAt(state, from);
-    if (p && p.color === by && p.type === "N") return true;
+    if (p && p.color === by && (p.type === "N" || (extreme && p.type === "Q"))) return true;
   }
   // King
-  for (const d of KING_DIRS) {
+  for (const d of extreme ? EXTREME_KING_DIRS : KING_DIRS) {
     const from = add(sq, d);
     const p = pieceAt(state, from);
     if (p && p.color === by && p.type === "K") return true;
@@ -393,7 +409,7 @@ export function isSquareAttacked(state: GameState, sq: Square, by: Color): boole
       const p = pieceAt(state, cur);
       if (p) {
         if (p.color === by && (p.type === "B" || p.type === "Q")) return true;
-        break;
+        if (!extreme) break;
       }
       cur = add(cur, d);
     }
@@ -409,8 +425,8 @@ export function isSquareAttacked(state: GameState, sq: Square, by: Color): boole
       }
       const p = pieceAt(state, cur);
       if (p) {
-        if (p.color === by && (p.type === "R" || p.type === "Q")) return true;
-        break;
+        if (p.color === by && (p.type === "R" || p.type === "Q" || (extreme && p.type === "N"))) return true;
+        if (!extreme) break;
       }
       cur = add(cur, d);
     }
@@ -601,7 +617,8 @@ export function makeMove(state: GameState, move: Move, resolveDoubleKing = true)
 
   // En passant target
   ns.enPassant = null;
-  if (piece.type === "P" && Math.abs(move.to.rank - move.from.rank) === 2) {
+  if (piece.type === "P" && Math.abs(move.to.rank - move.from.rank) === 2
+    && (state.variant !== "extreme" || !pieceAt(state, { file: move.from.file, rank: (move.from.rank + move.to.rank) / 2 }))) {
     ns.enPassant = {
       file: move.from.file,
       rank: (move.from.rank + move.to.rank) / 2
@@ -729,6 +746,7 @@ export function legalMovesFrom(state: GameState, from: Square): Move[] {
   // Normal moves: filter for king safety. (Deferred-warp rules: stepping
   // onto a portal is just a normal move now — no on-the-spot teleport.)
   for (const m of pseudo) {
+    if (state.variant === "extreme" && m.captured === "K") continue;
     const ns = makeMove(state, m, false);
     if (state.variant === "double-king") {
       const kings = kingsOf(ns, p.color);
@@ -896,6 +914,7 @@ function isThreefoldRepetition(state: GameState): boolean {
 function isInsufficientMaterial(state: GameState): boolean {
   const pieces: Piece[] = [];
   for (const row of state.board) for (const p of row) if (p) pieces.push(p);
+  if (state.variant === "extreme") return pieces.length === 2 && pieces.every((p) => p.type === "K");
   if (pieces.length === 2) return true; // K vs K
   if (pieces.length === 3) {
     return pieces.some((p) => p.type === "B" || p.type === "N");

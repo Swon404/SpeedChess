@@ -50,7 +50,7 @@ export interface SavedCustomGame {
   customPieceDef?: CustomPieceDef;
 }
 
-export type NewGameKind = "two-player" | "bot" | "santa" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player" | "portal" | "custom";
+export type NewGameKind = "two-player" | "bot" | "santa" | "extreme" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player" | "portal" | "custom";
 
 export interface NewGameSetup {
   kind: NewGameKind;
@@ -77,7 +77,7 @@ export function loadNewGameSetup(): Partial<NewGameSetup> {
     const value: unknown = JSON.parse(raw);
     if (!isRecord(value)) throw new Error("New Game setup is not an object");
     const setup: Partial<NewGameSetup> = {};
-    const kinds: NewGameKind[] = ["two-player", "bot", "santa", "antichess", "double-king", "medusa", "lava", "water", "disappearing", "four-player", "portal", "custom"];
+    const kinds: NewGameKind[] = ["two-player", "bot", "santa", "extreme", "antichess", "double-king", "medusa", "lava", "water", "disappearing", "four-player", "portal", "custom"];
     if (typeof value.kind === "string" && kinds.includes(value.kind as NewGameKind)) setup.kind = value.kind as NewGameKind;
     if (typeof value.level === "number" && Number.isInteger(value.level) && value.level >= 1 && value.level <= 20) setup.level = value.level;
     if (typeof value.timer === "number" && Number.isSafeInteger(value.timer) && value.timer >= 0) setup.timer = value.timer;
@@ -607,7 +607,7 @@ export interface ActiveSession {
     | { kind: "two-player" }
     | { kind: "bot"; level: number }
     | { kind: "santa"; level: number }
-    | { kind: "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing"; level: number; opponent?: "bot" | "two-player"; passRemovedSquares?: boolean }
+    | { kind: "extreme" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing"; level: number; opponent?: "bot" | "two-player"; passRemovedSquares?: boolean }
     | { kind: "four-player"; bots?: Partial<Record<"w" | "b" | "r" | "u", number>> }
     | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; adjacencyRule?: boolean; portalMax?: number }
     | { kind: "custom"; customPiece?: CustomPieceDef; opponent: "two-player" | { kind: "bot"; level: number } };
@@ -775,6 +775,7 @@ function normalizeGameState(value: unknown): GameState | null {
   if (
     value.variant !== undefined
     && value.variant !== "antichess"
+    && value.variant !== "extreme"
     && value.variant !== "double-king"
     && value.variant !== "medusa"
     && value.variant !== "lava"
@@ -827,7 +828,7 @@ function isActiveMode(value: unknown): value is ActiveSession["mode"] {
   if (value.kind === "bot" || value.kind === "santa") {
     return typeof value.level === "number" && Number.isFinite(value.level);
   }
-  if (value.kind === "antichess" || value.kind === "double-king" || value.kind === "medusa" || value.kind === "lava" || value.kind === "water" || value.kind === "disappearing") {
+  if (value.kind === "extreme" || value.kind === "antichess" || value.kind === "double-king" || value.kind === "medusa" || value.kind === "lava" || value.kind === "water" || value.kind === "disappearing") {
     return typeof value.level === "number" && Number.isFinite(value.level)
       && (value.opponent === undefined || value.opponent === "bot" || value.opponent === "two-player")
       && (value.passRemovedSquares === undefined || typeof value.passRemovedSquares === "boolean");

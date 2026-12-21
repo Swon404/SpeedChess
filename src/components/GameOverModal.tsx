@@ -77,7 +77,7 @@ export function GameOverModal() {
     emoji = "🤝";
   }
 
-  const showRatings = mode.kind !== "speedrun" && mode.kind !== "santa";
+  const showRatings = mode.kind !== "speedrun" && mode.kind !== "santa" && mode.kind !== "extreme";
   const performanceCards = showRatings
     ? [gamePerformance.w, gamePerformance.b].filter((entry) => !!entry)
     : [];

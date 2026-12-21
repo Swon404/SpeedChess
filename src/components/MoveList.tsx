@@ -36,8 +36,8 @@ export function MoveList() {
         {rows.map((r) => (
           <li key={r.n}>
             <span className="move-num">{r.n}.</span>
-            <MoveCell move={r.w} showRating={mode.kind !== "santa"} />
-            <MoveCell move={r.b} showRating={mode.kind !== "santa"} />
+            <MoveCell move={r.w} showRating={mode.kind !== "santa" && mode.kind !== "extreme"} />
+            <MoveCell move={r.b} showRating={mode.kind !== "santa" && mode.kind !== "extreme"} />
           </li>
         ))}
       </ol>

@@ -70,7 +70,7 @@ export interface GameState {
   board: (Piece | null)[][];
   /** Active square mask. Undefined means every coordinate is playable. */
   activeSquares?: boolean[][];
-  variant?: "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player";
+  variant?: "extreme" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player";
   stoneSquares?: StoneSquare[];
   lavaSquares?: Square[];
   waterSquares?: WaterState[];
@@ -253,6 +253,15 @@ export function initialState(): GameState {
     positionKeys: []
   };
   state.positionKeys.push(positionKey(state));
+  return state;
+}
+
+export function extremeInitialState(): GameState {
+  const state = initialState();
+  state.variant = "extreme";
+  // The king can already leap two squares, so this mode has no castling.
+  state.castling = { wK: false, wQ: false, bK: false, bQ: false };
+  state.positionKeys = [positionKey(state)];
   return state;
 }
 

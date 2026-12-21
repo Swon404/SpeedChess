@@ -10,7 +10,7 @@ import {
   type NewGameSetup,
   type Store
 } from "../storage";
-import { disappearingInitialState, fourPlayerInitialState, initialState, medusaInitialState } from "../board";
+import { disappearingInitialState, extremeInitialState, fourPlayerInitialState, initialState, medusaInitialState } from "../board";
 
 import { legalMovesFrom, makeMove } from "../rules";
 
@@ -326,4 +326,21 @@ it("restores the legal moves of an old Santa Chess session as normal chess", () 
   expect(restored.stack[2].variant).toBeUndefined();
   expect(restored.stack[2].board).toEqual(second.board);
   expect(legalMovesFrom(restored.stack[2], { file: 4, rank: 1 }).length).toBeGreaterThan(0);
+});
+
+
+it("restores an Extreme Chess setup and active game", () => {
+  installStorage();
+  saveNewGameSetup({
+    kind: "extreme", level: 8, timer: 30, whiteName: "Player", blackName: "Bot", redName: "", blueName: "",
+    variantOpponent: "bot", passRemovedSquares: false, fourBots: { w: false, b: false, r: false, u: false },
+    portalCreator: "N", portalOpponentKind: "bot", portalMax: 2, customGameId: null, customOpponent: "bot"
+  });
+  expect(loadNewGameSetup()).toMatchObject({ kind: "extreme", level: 8 });
+  const state = extremeInitialState();
+  saveActiveSession({ mode: { kind: "extreme", level: 8, opponent: "bot" }, players: { w: "Player", b: "Bot" }, stack: [state], timeLeft: null, savedAt: 1 });
+  const restored = loadActiveSession();
+  expect(restored?.mode).toEqual({ kind: "extreme", level: 8, opponent: "bot" });
+  expect(restored?.stack[0].variant).toBe("extreme");
+  expect(legalMovesFrom(restored!.stack[0], { file: 3, rank: 1 })).toHaveLength(4);
 });

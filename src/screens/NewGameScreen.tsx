@@ -44,7 +44,7 @@ export function NewGameScreen() {
   }, [kind, level, timer, whiteName, blackName, redName, blueName, variantOpponent,
     passRemovedSquares, fourBots, portalCreator, portalOpponentKind, portalMax, customGame, customOpponent]);
 
-  const maxLevel = kind === "santa" ? 5 : kind === "bot" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? 20 : 10;
+  const maxLevel = kind === "santa" ? 5 : kind === "bot" || kind === "extreme" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? 20 : 10;
   useEffect(() => {
     if (level > maxLevel) setLevel(maxLevel);
   }, [level, maxLevel]);
@@ -87,6 +87,8 @@ export function NewGameScreen() {
       newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
     } else if (kind === "santa") {
       newGame({ kind: "santa", level: Math.min(level, 5) }, { w, b: "Santa" });
+    } else if (kind === "extreme") {
+      newGame({ kind: "extreme", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "antichess") {
       newGame({ kind: "antichess", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "double-king") {
@@ -138,7 +140,7 @@ export function NewGameScreen() {
     nav("/play");
   };
 
-  const isVariant = kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing";
+  const isVariant = kind === "extreme" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing";
   const showBlackName =
     kind === "two-player" ||
     (isVariant && variantOpponent === "two-player") ||
@@ -169,6 +171,7 @@ export function NewGameScreen() {
           {([
             ["bot", "Play the bot", "Play against a selected difficulty"],
             ["santa", "🎅 Santa Chess", "Santa offers presents. Get checkmated before he does!"],
+            ["extreme", "Extreme Chess", "Jump over pieces with supercharged movement"],
             ["antichess", "Antichess", "Lose every piece to win"],
             ["double-king", "Double King", "Defeat both red and blue kings"],
             ["medusa", "Medusa", "Knights turn captured squares to stone"],
@@ -194,6 +197,19 @@ export function NewGameScreen() {
         </div>
       </fieldset>
 
+      {kind === "extreme" && (
+        <section className="setup-section">
+          <h3>Extreme movement</h3>
+          <ul>
+            <li>Pawns can jump up to four squares forward on their first move, then move one square as usual.</li>
+            <li>Knights combine their normal L-shaped jumps with a rook's straight-line moves.</li>
+            <li>Bishops and rooks jump over pieces along their usual lines.</li>
+            <li>Queens jump along straight lines, diagonals and knight moves.</li>
+            <li>Kings can jump one or two squares in any straight or diagonal direction.</li>
+          </ul>
+          <p className="hint">Capture only on the landing square. Normal check and checkmate apply, with castling disabled.</p>
+        </section>
+      )}
       {isVariant && (
         <fieldset className="setup-section">
           <legend>Opponent</legend>
@@ -360,7 +376,7 @@ export function NewGameScreen() {
         <section>
           <h3>{kind === "santa" ? "Santa difficulty" : "Bot difficulty"}</h3>
           {kind === "santa" && <p className="hint">Get checkmated to win. Level 1 helps checkmate you, level 2 sometimes helps, and levels 3-5 make Santa increasingly determined to lose.</p>}
-          {kind === "bot" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? (
+          {kind === "bot" || kind === "extreme" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? (
             <div className="bot-level-groups">
               <div className="bot-level-group">
                 <div className="bot-level-label">Learn</div>

@@ -2,7 +2,7 @@ import {
   createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState
 } from "react";
 import {
-  Color, CustomPieceDef, GameState, Move, PieceType, Square, cloneState, disappearingInitialState, doubleKingInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, waterInitialState, pieceAt, positionKey
+  Color, CustomPieceDef, GameState, Move, PieceType, Square, cloneState, disappearingInitialState, doubleKingInitialState, extremeInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, waterInitialState, pieceAt, positionKey
 } from "./engine/board";
 import {
   forfeitMove, gameResult, inCheck, legalMovesFrom, makeMove, santaGameResult
@@ -45,7 +45,7 @@ type Mode =
   | { kind: "two-player" }
   | { kind: "bot"; level: number }
   | { kind: "santa"; level: number }
-  | { kind: "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing"; level: number; opponent?: "bot" | "two-player"; passRemovedSquares?: boolean }
+  | { kind: "extreme" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing"; level: number; opponent?: "bot" | "two-player"; passRemovedSquares?: boolean }
   | { kind: "four-player"; bots?: Partial<Record<Color, number>> }
   | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; portalMax?: number }
   | { kind: "custom"; customPiece?: CustomPieceDef; opponent: "two-player" | { kind: "bot"; level: number } }
@@ -246,7 +246,7 @@ interface GameCtx {
 
 /** Returns the bot level if the mode is bot-driven (incl. portal+bot, custom+bot), else null. */
 function botLevelOf(m: Mode): number | null {
-  if (m.kind === "antichess" || m.kind === "double-king" || m.kind === "medusa" || m.kind === "lava" || m.kind === "water" || m.kind === "disappearing") return m.opponent === "two-player" ? null : m.level;
+  if (m.kind === "extreme" || m.kind === "antichess" || m.kind === "double-king" || m.kind === "medusa" || m.kind === "lava" || m.kind === "water" || m.kind === "disappearing") return m.opponent === "two-player" ? null : m.level;
   if (m.kind === "speedrun") {
     if (m.category.kind === "checkmate") return m.category.botLevel;
     if (m.category.kind === "pawn-army") return m.category.botLevel;
@@ -675,7 +675,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (move) {
           const moveIndex = state.history.length;
           const san = toSAN(state, move);
-          if (mode.kind === "four-player" || mode.kind === "santa") {
+          if (mode.kind === "four-player" || mode.kind === "santa" || mode.kind === "extreme") {
             dispatch({ type: "make", move, san });
             return;
           }
@@ -888,7 +888,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const moveIndex = state.history.length;
     const san = toSAN(state, move);
     const shouldRateMove =
-      mode.kind !== "speedrun" && mode.kind !== "antichess" && mode.kind !== "santa" && mode.kind !== "four-player" && isHumanControlledColor(mode, mover);
+      mode.kind !== "speedrun" && mode.kind !== "antichess" && mode.kind !== "extreme" && mode.kind !== "santa" && mode.kind !== "four-player" && isHumanControlledColor(mode, mover);
     if (shouldRateMove) {
       updateRatedMoveCache(moveIndex, pendingRatedMove(move, moveIndex + 1, san), moveIndex + 1);
     }
@@ -1022,6 +1022,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         base.portalCreators = { w: m.creator, b: m.creator };
         base.portalAdjacencyRule = false;
       }
+    } else if (m.kind === "extreme") {
+      base = extremeInitialState();
     } else if (m.kind === "double-king") {
       base = doubleKingInitialState();
     } else if (m.kind === "medusa") {
@@ -1243,7 +1245,7 @@ function cloneStore(s: Store): Store {
 }
 
 function isHumanControlledColor(mode: Mode, color: Color): boolean {
-  if (mode.kind === "antichess" || mode.kind === "double-king" || mode.kind === "medusa" || mode.kind === "lava" || mode.kind === "water" || mode.kind === "disappearing") return mode.opponent === "two-player" || color === "w";
+  if (mode.kind === "extreme" || mode.kind === "antichess" || mode.kind === "double-king" || mode.kind === "medusa" || mode.kind === "lava" || mode.kind === "water" || mode.kind === "disappearing") return mode.opponent === "two-player" || color === "w";
   if (mode.kind === "four-player") return mode.bots?.[color] === undefined;
   if (mode.kind === "speedrun") return color === "w";
   if (mode.kind === "bot" || mode.kind === "santa") return color === "w";

@@ -40,7 +40,9 @@ export function GameScreen() {
     state.customPiece || (state.customPieces && Object.keys(state.customPieces).length > 0)
   );
   const coachLabel =
-    mode.kind === "santa"
+    mode.kind === "extreme"
+      ? "Extreme Chess"
+      : mode.kind === "santa"
       ? `🎅 Santa Chess - Level ${mode.level}`
       : mode.kind === "four-player"
       ? "Four-player"
@@ -70,6 +72,8 @@ export function GameScreen() {
       : "Get yourself checkmated before Santa. Captures are optional and normal chess rules apply.";
   const statusDetail = mode.kind === "four-player"
     ? "White, Blue, Black, then Red. The last active player wins."
+    : mode.kind === "extreme"
+    ? "All pieces can jump. Pawns start with up to four squares, knights gain rook moves, queens gain knight moves, and kings jump up to two squares."
     : mode.kind === "santa"
     ? santaStatus
     : mode.kind === "antichess"

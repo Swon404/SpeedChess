@@ -2,6 +2,7 @@ import { boardHeight, boardWidth, customPieceDefFor, kingsOf, opposite, type Col
 import { allLegalMoves, inCheck, isSquareAttacked, makeMove, santaGameResult } from "./rules";
 
 const VALUES: Record<string, number> = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
+const EXTREME_VALUES: Record<string, number> = { P: 110, N: 850, B: 500, R: 650, Q: 1300, K: 0 };
 
 function customPieceValueForDef(state: GameState, piece: Piece): number {
   const def = customPieceDefFor(state, piece);
@@ -14,9 +15,10 @@ function customPieceValueForDef(state: GameState, piece: Piece): number {
 
 function materialScore(state: GameState, color: Color, includeMobility = true): number {
   let s = 0;
+  const values = state.variant === "extreme" ? EXTREME_VALUES : VALUES;
   for (const row of state.board) for (const p of row) {
     if (!p) continue;
-    const v = p.type === "X1" ? customPieceValueForDef(state, p) : (VALUES[p.type] ?? 0);
+    const v = p.type === "X1" ? customPieceValueForDef(state, p) : (values[p.type] ?? 0);
     s += (p.color === color ? 1 : -1) * v;
   }
   // Mobility bonus: only for small boards where the extra allLegalMoves call is affordable
@@ -40,26 +42,28 @@ function seededRng(seed: number): () => number {
   };
 }
 
-function orderCaptures(_state: GameState, moves: Move[]): Move[] {
+function orderCaptures(state: GameState, moves: Move[]): Move[] {
+  const values = state.variant === "extreme" ? EXTREME_VALUES : VALUES;
   return moves.slice().sort((a, b) => {
-    const av = a.captured ? VALUES[a.captured] : 0;
-    const bv = b.captured ? VALUES[b.captured] : 0;
+    const av = a.captured ? values[a.captured] : 0;
+    const bv = b.captured ? values[b.captured] : 0;
     return bv - av;
   });
 }
 
 function minimax(state: GameState, depth: number, alpha: number, beta: number, me: Color, deadline = Infinity): number {
   if (performance.now() >= deadline) return 0;
-  if (depth === 0 && state.variant !== "antichess") return materialScore(state, me);
+  if (depth === 0 && state.variant !== "antichess" && state.variant !== "extreme") return materialScore(state, me);
   const moves = allLegalMoves(state);
   if (moves.length === 0) {
     if (state.variant === "antichess") return state.turn === me ? 100000 : -100000;
     if (inCheck(state, state.turn)) return state.turn === me ? -100000 : 100000;
     return 0;
   }
-  if (depth === 0) return state.variant === "antichess"
-    ? -materialScore(state, me)
-    : materialScore(state, me);
+  if (depth === 0) {
+    if (state.variant === "extreme") return materialScore(state, me, false) + (state.turn === me ? moves.length : -moves.length) * 2;
+    return -materialScore(state, me);
+  }
   const maximizing = state.turn === me;
   if (maximizing) {
     let best = -Infinity;
@@ -269,6 +273,26 @@ export async function chooseBotMove(state: GameState, level: number, opts?: BotO
   let best: Move | null = null;
   let bestScore = -Infinity;
   const ordered = orderCaptures(state, moves);
+  if (state.variant === "extreme") {
+    // Jumping pieces have many more legal moves. Keep the search responsive and
+    // retain the best move from the last fully completed depth.
+    const deadline = performance.now() + (opts?.maxThinkMs ?? 350);
+    best = ordered[0];
+    for (let ply = 1; ply <= Math.min(depth, 3); ply++) {
+      let bestAtDepth: Move = best ?? ordered[0];
+      let scoreAtDepth = -Infinity;
+      for (const move of ordered) {
+        const score = minimax(makeMove(state, move), ply - 1, scoreAtDepth, Infinity, me, deadline);
+        if (performance.now() >= deadline) return best;
+        if (score > scoreAtDepth) {
+          scoreAtDepth = score;
+          bestAtDepth = move;
+        }
+      }
+      best = bestAtDepth;
+    }
+    return best;
+  }
   const deadline =
     typeof performance !== "undefined" && opts?.maxThinkMs !== undefined
       ? performance.now() + Math.max(1, opts.maxThinkMs)
