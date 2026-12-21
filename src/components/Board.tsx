@@ -6,6 +6,7 @@ import { useGame } from "../GameContext";
 import { customPieceDefFor } from "../engine/board";
 import { Piece } from "./Piece";
 import { pieceTourVisitedSquares } from "../engine/speedrun";
+import { slideDurationMs } from "../engine/animation";
 
 function isLegalTarget(legal: Move[], sq: Square): Move | undefined {
   return legal.find((m) => m.to.file === sq.file && m.to.rank === sq.rank);
@@ -13,17 +14,6 @@ function isLegalTarget(legal: Move[], sq: Square): Move | undefined {
 
 function squareKey(sq: Square): string {
   return `${sq.file},${sq.rank}`;
-}
-
-function slideDurationMs(speed: "normal" | "slow" | "very-slow", isMobile: boolean): number {
-  if (isMobile) {
-    if (speed === "very-slow") return 850;
-    if (speed === "slow") return 550;
-    return 350;
-  }
-  if (speed === "very-slow") return 650;
-  if (speed === "slow") return 400;
-  return 250;
 }
 
 interface Props {
@@ -39,6 +29,7 @@ interface PendingPromo {
 export function Board({ flipped = false }: Props) {
   const {
     state,
+    gameHistory = [],
     selected,
     legalFromSelected,
     select,
@@ -95,9 +86,38 @@ export function Board({ flipped = false }: Props) {
   const lastMove = state.history[state.history.length - 1];
   // Include replay nonce so "Replay" re-mounts animated pieces and restarts keyframes.
   const moveAnimIndex = state.history.length + lastMoveReplayNonce;
-  const checkedKingSquares = result.kind === "ongoing" && state.variant !== "antichess"
-    ? checkedKings(state, state.turn)
+  const checkedKingSquares = state.variant !== "antichess"
+    ? result.kind === "ongoing"
+      ? checkedKings(state, state.turn)
+      : (["w", "b", "r", "u"] as const).flatMap((color) => checkedKings(state, color))
     : [];
+  const missingKings: { square: Square; color: Color }[] = [];
+  if (result.kind !== "ongoing") {
+    const lastSeen = new Map<string, { square: Square; color: Color; kingId?: "red" | "blue" }>();
+    for (let index = 0; index < gameHistory.length; index++) {
+      const position = gameHistory[index];
+      for (let rank = 0; rank < boardHeight(position); rank++) {
+        for (let file = 0; file < boardWidth(position); file++) {
+          const king = position.board[rank][file];
+          if (king?.type !== "K") continue;
+          let square = { file, rank };
+          const following = gameHistory[index + 1];
+          const nextMove = following?.history[following.history.length - 1];
+          if (nextMove?.piece === "K" && nextMove.color === king.color
+            && nextMove.from.file === file && nextMove.from.rank === rank
+            && !following.board.flat().some((p) => p?.type === "K" && p.color === king.color && p.kingId === king.kingId)) {
+            square = nextMove.to;
+          }
+          lastSeen.set(`${king.color}:${king.kingId ?? "standard"}`, { square, color: king.color, kingId: king.kingId });
+        }
+      }
+    }
+    for (const king of lastSeen.values()) {
+      if (!state.board.flat().some((piece) => piece?.type === "K" && piece.color === king.color && piece.kingId === king.kingId)) {
+        missingKings.push(king);
+      }
+    }
+  }
   const wPortals = state.portals?.w ?? [];
   const bPortals = state.portals?.b ?? [];
   const rotateBlackForFixedBoard =
@@ -199,25 +219,24 @@ export function Board({ flipped = false }: Props) {
             {files.map((f) => {
               const sq: Square = { file: f, rank: r };
               const piece: PieceT | null = state.board[r][f];
+              const missingKing = missingKings.find(({ square }) => square.file === f && square.rank === r);
               if (state.activeSquares && !state.activeSquares[r]?.[f]) {
                 return <div key={f} className="square board-shape-hole" aria-hidden="true" />;
               }
               if (isStoneSquare(state, sq)) {
+                const stonePiece = state.stoneSquares?.find((stone) => stone.file === f && stone.rank === r)?.piece;
                 return (
-                  <div key={f} className="square board-stone-square" aria-label={`${squareName(sq)} stone`}>
-                    <span aria-hidden="true">🪨</span>
+                  <div key={f} className="square board-stone-square" aria-label={`${squareName(sq)} ${stonePiece ? `${stonePiece.color} ${stonePiece.type} turned to stone` : "stone"}`}>
+                    {stonePiece ? (
+                      <span className="stone-piece"><Piece color={stonePiece.color} type={stonePiece.type} set={pieceSet} medusa={stonePiece.medusa} /></span>
+                    ) : <span aria-hidden="true">🪨</span>}
+                    {missingKing && <span className="missing-king" aria-label={`${missingKing.color} king last seen here`}>♔</span>}
                   </div>
                 );
               }
-              if (isLavaSquare(state, sq)) {
-                return (
-                  <div key={f} className="square board-lava-square" aria-label={`${squareName(sq)} lava`}>
-                    <span aria-hidden="true">🔥</span>
-                  </div>
-                );
-              }
+              const lava = isLavaSquare(state, sq);
               if (isRemovedSquare(state, sq)) {
-                return <div key={f} className="square board-removed-square" aria-label={`${squareName(sq)} disappeared`} />;
+                return <div key={f} className="square board-removed-square" aria-label={`${squareName(sq)} disappeared`}>{missingKing && <span className="missing-king" aria-label={`${missingKing.color} king last seen here`}>♔</span>}</div>;
               }
               const isLight = (r + f) % 2 === 1;
               const isSelected = selected && selected.file === f && selected.rank === r;
@@ -250,12 +269,14 @@ export function Board({ flipped = false }: Props) {
               const classes = [
                 "square",
                 isLight ? "light" : "dark",
+                lava ? "board-lava-square" : "",
                 isSelected ? "selected" : "",
                 legal && !isTeleportTarget ? (piece ? "legal-capture" : "legal-move") : "",
                 isTeleportTarget ? "legal-teleport" : "",
                 (isLastFrom || isLastTo || isLastTeleport) ? "last-move" : "",
                 isSlideDestination && isAnimatingLastMove ? "animating-destination" : "",
                 isChecked ? "in-check" : "",
+                result.kind !== "ongoing" && piece?.type === "K" ? "review-king" : "",
                 isHintFrom ? "hint-from" : "",
                 isHintTo ? "hint-to" : "",
                 isKnightVisited ? "knight-tour-visited" : "",
@@ -296,9 +317,11 @@ export function Board({ flipped = false }: Props) {
                 <button
                   key={f}
                   className={classes}
-                  aria-label={squareName(sq)}
+                  aria-label={`${squareName(sq)}${lava ? " lava" : ""}`}
                   onClick={() => onSquareClick(sq)}
                 >
+                  {lava && <span aria-hidden="true">🔥</span>}
+                  {missingKing && <span className="missing-king" aria-label={`${missingKing.color} king last seen here`}>♔</span>}
                   {(isPortalW || isPortalB) && (
                     <span
                       className={`portal ${isPortalW ? "portal-w" : "portal-b"}`}
@@ -339,6 +362,7 @@ export function Board({ flipped = false }: Props) {
                         set={pieceSet}
                         rotate={rotateBlackForFixedBoard && piece.color === "b"}
                         customPieceDef={customPieceDefFor(state, piece)}
+                        medusa={piece.medusa}
                       />
                       {piece.kingId && (
                         <span className={`king-id ${piece.kingId}`} aria-label={`${piece.kingId} king`}>
@@ -349,9 +373,6 @@ export function Board({ flipped = false }: Props) {
                         <span className="water-counter" aria-label={`${water.turnsLeft} water turns remaining`}>
                           {water.turnsLeft}
                         </span>
-                      )}
-                      {piece.medusa && (
-                        <span className="medusa-id" aria-label="Medusa piece">M</span>
                       )}
                     </span>
                   )}

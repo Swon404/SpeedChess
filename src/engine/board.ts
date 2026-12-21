@@ -32,9 +32,13 @@ export interface Piece {
   customId?: string;
   kingId?: "red" | "blue";
   medusa?: boolean;
+  medusaHome?: Square;
 }
 
 export type Square = { file: number; rank: number };
+export interface StoneSquare extends Square {
+  piece?: Piece;
+}
 export interface WaterState extends Square {
   turnsLeft: number;
 }
@@ -67,11 +71,12 @@ export interface GameState {
   /** Active square mask. Undefined means every coordinate is playable. */
   activeSquares?: boolean[][];
   variant?: "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player";
-  stoneSquares?: Square[];
+  stoneSquares?: StoneSquare[];
   lavaSquares?: Square[];
   waterSquares?: WaterState[];
   removedSquares?: Square[];
   disappearanceSeed?: number;
+  passRemovedSquares?: boolean;
   eliminatedColors?: Color[];
   turn: Color;
   castling: CastlingRights;
@@ -165,7 +170,9 @@ export function parseSquare(name: string): Square {
 }
 
 export function cloneBoard(board: (Piece | null)[][]): (Piece | null)[][] {
-  return board.map((row) => row.map((p) => (p ? { ...p } : null)));
+  return board.map((row) => row.map((p) => p
+    ? p.medusaHome ? { ...p, medusaHome: { ...p.medusaHome } } : { ...p }
+    : null));
 }
 
 function cloneCustomPieceDef(def: CustomPieceDef): CustomPieceDef {
@@ -188,11 +195,12 @@ export function cloneState(s: GameState): GameState {
     board: cloneBoard(s.board),
     activeSquares: s.activeSquares?.map((row) => row.slice()),
     variant: s.variant,
-    stoneSquares: s.stoneSquares?.map((square) => ({ ...square })),
+    stoneSquares: s.stoneSquares?.map((square) => ({ ...square, piece: square.piece && { ...square.piece } })),
     lavaSquares: s.lavaSquares?.map((square) => ({ ...square })),
     waterSquares: s.waterSquares?.map((water) => ({ ...water })),
     removedSquares: s.removedSquares?.map((square) => ({ ...square })),
     disappearanceSeed: s.disappearanceSeed,
+    passRemovedSquares: s.passRemovedSquares,
     eliminatedColors: s.eliminatedColors?.slice(),
     turn: s.turn,
     castling: { ...s.castling },
@@ -249,46 +257,27 @@ export function initialState(): GameState {
 }
 
 export function doubleKingInitialState(): GameState {
-  const state: GameState = {
-    board: Array.from({ length: 10 }, () => Array<Piece | null>(8).fill(null)),
-    turn: "w",
-    castling: { wK: false, wQ: false, bK: false, bQ: false },
-    enPassant: null,
-    halfmove: 0,
-    fullmove: 1,
-    history: [],
-    forfeits: [],
-    positionKeys: [],
-    variant: "double-king"
-  };
-  const back: PieceType[] = ["R", "N", "B", "Q", "K", "B", "N", "R"];
-  for (let file = 0; file < 8; file++) {
-    state.board[1][file] = {
-      type: back[file],
-      color: "w",
-      kingId: back[file] === "K" ? "red" : undefined
-    };
-    state.board[2][file] = { type: "P", color: "w" };
-    state.board[7][file] = { type: "P", color: "b" };
-    state.board[8][file] = {
-      type: back[file],
-      color: "b",
-      kingId: back[file] === "K" ? "red" : undefined
-    };
-  }
-
-  state.board[0][4] = { type: "K", color: "w", kingId: "blue" };
-  state.board[9][4] = { type: "K", color: "b", kingId: "blue" };
-  state.positionKeys.push(positionKey(state));
+  const state = initialState();
+  state.variant = "double-king";
+  state.castling = { wK: false, wQ: false, bK: false, bQ: false };
+  state.board[0][4] = { type: "K", color: "w", kingId: "red" };
+  state.board[1][4] = { type: "K", color: "w", kingId: "blue" };
+  state.board[7][4] = { type: "K", color: "b", kingId: "red" };
+  state.board[6][4] = { type: "K", color: "b", kingId: "blue" };
+  state.positionKeys = [positionKey(state)];
   return state;
 }
 
 export function medusaInitialState(): GameState {
   const state = initialState();
   state.variant = "medusa";
-  for (const row of state.board) {
-    for (const piece of row) {
-      if (piece?.type === "N") piece.medusa = true;
+  for (let rank = 0; rank < state.board.length; rank++) {
+    for (let file = 0; file < state.board[rank].length; file++) {
+      const piece = state.board[rank][file];
+      if (piece?.type === "N") {
+        piece.medusa = true;
+        piece.medusaHome = { file, rank };
+      }
     }
   }
   state.positionKeys = [positionKey(state)];
@@ -311,11 +300,12 @@ export function waterInitialState(): GameState {
   return state;
 }
 
-export function disappearingInitialState(seed = Date.now() >>> 0): GameState {
+export function disappearingInitialState(seed = Date.now() >>> 0, passRemovedSquares = false): GameState {
   const state = initialState();
   state.variant = "disappearing";
   state.removedSquares = [];
   state.disappearanceSeed = seed;
+  state.passRemovedSquares = passRemovedSquares;
   state.positionKeys = [positionKey(state)];
   return state;
 }
@@ -392,10 +382,7 @@ export function positionKey(s: GameState): string {
         b += "[x]";
         continue;
       }
-      if (isLavaSquare(s, { file: f, rank: r })) {
-        b += "[~]";
-        continue;
-      }
+      if (isLavaSquare(s, { file: f, rank: r })) b += "[~]";
       if (isRemovedSquare(s, { file: f, rank: r })) {
         b += "[x]";
         continue;
@@ -412,7 +399,9 @@ export function positionKey(s: GameState): string {
             : `${p.color}${p.type}`;
       b += p.type === "X1"
         ? `[${colorType}:${p.customId ?? "legacy"}]`
-        : `[${colorType}]`;
+        : p.medusa
+          ? `[${colorType}:M${p.medusaHome?.file ?? "?"},${p.medusaHome?.rank ?? "?"}]`
+          : p.kingId ? `[${colorType}:${p.kingId}]` : `[${colorType}]`;
     }
   }
   const c =
@@ -432,7 +421,8 @@ export function positionKey(s: GameState): string {
             .join(",");
     portalKey = `|P${enc(s.portals.w)};${enc(s.portals.b)}`;
   }
-  return `${b}|${width}x${height}|${s.turn}|${c}|${ep}${portalKey}`;
+  const disappearingKey = s.variant === "disappearing" ? `|D${(s.history.length - s.forfeits.length) % 3}:${s.disappearanceSeed}:${Boolean(s.passRemovedSquares)}` : "";
+  return `${b}|${width}x${height}|${s.turn}|${c}|${ep}${portalKey}${disappearingKey}`;
 }
 
 export function pieceAt(state: GameState, sq: Square): Piece | null {

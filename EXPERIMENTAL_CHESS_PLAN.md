@@ -102,11 +102,9 @@ standard king-checkmate condition must not be added.
 - The extra king is blue.
 - A side loses only after both kings are defeated.
 - Castling is disabled.
-- Use an 8×10 board with one extra king-only row behind each standard army.
-- The blue king stands behind the original red king on the extra row.
-- Pawns promote on the new outermost edge.
+- Use a normal 8×8 board; the pawn in front of each red king becomes the blue king.
 - When a king is checkmated, it is removed while the other king continues.
-- Both remaining kings must be safe on every legal move.
+- A move must save at least one king; any king left in check is removed.
 
 ### Implemented behavior
 
@@ -114,7 +112,7 @@ standard king-checkmate condition must not be added.
 - If the other king is still on the board, the checked player continues from
   that turn with the remaining king.
 - If both kings are defeated, the opponent wins.
-- A move that leaves either remaining king in check is illegal.
+- A move may leave one of two kings in check, but that king is then removed.
 
 Status: implemented and tested.
 
@@ -132,8 +130,8 @@ Status: implemented and tested.
 ### Confirmed rules
 
 - Medusa replaces both normal knights.
-- The capturing Medusa returns to its original square after a capture.
-- The captured piece’s square becomes stone.
+- The capturing Medusa returns to its starting square after a capture, or disappears if it is occupied.
+- The captured piece becomes a stone representation of itself.
 - Stone squares cannot be occupied.
 - Sliding movement cannot cross stone.
 - Normal movement of the Medusa still uses knight movement.
@@ -148,18 +146,16 @@ Lava is a separate mode from Medusa.
 ### Confirmed rules
 
 - Each capture leaves lava on the captured square.
-- The capturing piece returns to its starting square.
-- Landing on lava destroys the piece.
+- For en passant, lava appears where the captured pawn stood.
+- The capturing piece remains safely on its capture square.
+- Once vacant, a lava square cannot be entered.
 - Sliding pieces may pass over lava without landing on it.
 - Knights may jump over lava.
-- If the attacker’s return square is already lava, the attacker is destroyed.
 
 ### Engine
 
 - Track lava coordinates in the game state.
-- Remove expired/destroyed pieces consistently.
 - Make move validation treat lava as land-blocked but path-transparent.
-- Ensure bot evaluation accounts for lava and self-sacrificing captures.
 
 Status: implemented and tested.
 
@@ -185,9 +181,9 @@ Status: implemented and tested.
 
 ### Confirmed rules
 
-- A random square disappears after the configured turn trigger.
+- A random empty square disappears after every three individual moves.
 - Nothing may land on a disappeared square.
-- Sliding pieces cannot cross it.
+- Sliding pieces can cross it when the setup option is enabled.
 - Knights may jump over it.
 - Kings also cannot enter it.
 
@@ -209,7 +205,7 @@ Status: implemented and tested with deterministic empty-square removal.
 - Four armies: white, red, black, and blue.
 - Turn order and eliminated-player handling follow the standard setup chosen
   for this mode.
-- Support local pass-and-play before adding bots to every seat.
+- Support local pass-and-play and selectable bots in any seat, including all-bot games.
 
 ### Implemented first version
 
@@ -220,7 +216,7 @@ Status: implemented and tested with deterministic empty-square removal.
 - A player with no legal move is eliminated
 - Eliminated armies lock in place and stop attacking
 - The last active player wins
-- Four-player bots are deferred
+- Each seat can be a human or a bot.
 
 ## Shared technical foundations
 
@@ -261,7 +257,7 @@ Status: implemented and tested with deterministic empty-square removal.
 
 - [x] Test two-king opening layout, check tracking, and defeat.
 - [x] Test Medusa return and stone blocking.
-- [x] Test Lava capture return and destruction.
+- [x] Test Lava capture protection and blocked vacant squares.
 - [x] Test Water three-turn expiry.
 - [x] Test disappeared-square crossings.
 - [x] Test four-player board layout and turn rotation.
@@ -273,7 +269,6 @@ Status: implemented and tested with deterministic empty-square removal.
 - Online multiplayer
 - Global variant leaderboards
 - Arbitrary player counts beyond four
-- Four-player bots
 
 ## Antichess rule references
 

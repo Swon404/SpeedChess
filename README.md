@@ -12,6 +12,8 @@ Kid-friendly chess PWA built with React 19 + TypeScript + Vite + vite-plugin-pwa
 - Named player profiles, leaderboard, per-player stats, rating, badges
 - Learn mode: piece tutorials with text-to-speech (more lessons coming)
 - Saves active game automatically, resumes on reopen
+- Return to the current game from Home or Settings
+- Remembers New Game setup choices on this device, including saved custom-game selections
 - Installable on iPhone ("Add to Home Screen") and any desktop browser
 
 ## Develop
@@ -36,5 +38,6 @@ Pushed to `main` → GitHub Pages via `.github/workflows/deploy.yml`. Update `ba
 - Custom-piece framework (planned)
 - Custom-shaped board masks in the board designer
 - Antichess / Giveaway mode with compulsory captures and capturable kings
-- Double King mode with red/blue kings on an 8×10 board
-- Four-player free-for-all on a 14×14 cross board
+- Double King mode on a normal board, with a second king in place of each king's pawn
+- Four-player free-for-all on a 14×14 cross board, with any mix of human and bot players, including all bots
+- Local pass-and-play or bot opponents for the experimental two-player variants

@@ -1,4 +1,4 @@
-import type { CustomPieceDef, GameState, PieceType } from "./board";
+import type { Color, CustomPieceDef, GameState, PieceType } from "./board";
 import type {
   RecordedRunMove,
   SpeedrunCategory,
@@ -8,6 +8,7 @@ import type {
 const KEY = "speedchess.v1";
 const ACTIVE_KEY = "speedchess.v1.active";
 const SPEEDRUN_KEY = "speedchess.v1.speedruns";
+const NEW_GAME_SETUP_KEY = "speedchess.v1.new-game-setup";
 const DEFENDER_TYPES = new Set(["N", "B", "R", "Q"]);
 
 export interface SavedCustomPiece {
@@ -45,6 +46,66 @@ export interface SavedCustomGame {
   customPieces?: SavedCustomPiece[];
   /** Legacy single-definition support for older saves. */
   customPieceDef?: CustomPieceDef;
+}
+
+export type NewGameKind = "two-player" | "bot" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player" | "portal" | "custom";
+
+export interface NewGameSetup {
+  kind: NewGameKind;
+  level: number;
+  timer: number;
+  whiteName: string;
+  blackName: string;
+  redName: string;
+  blueName: string;
+  variantOpponent: "bot" | "two-player";
+  passRemovedSquares: boolean;
+  fourBots: Record<Color, boolean>;
+  portalCreator: PieceType;
+  portalOpponentKind: "bot" | "two-player";
+  portalMax: 1 | 2 | 3;
+  customGameId: string | null;
+  customOpponent: "bot" | "two-player";
+}
+
+export function loadNewGameSetup(): Partial<NewGameSetup> {
+  try {
+    const raw = localStorage.getItem(NEW_GAME_SETUP_KEY);
+    if (!raw) return {};
+    const value: unknown = JSON.parse(raw);
+    if (!isRecord(value)) throw new Error("New Game setup is not an object");
+    const setup: Partial<NewGameSetup> = {};
+    const kinds: NewGameKind[] = ["two-player", "bot", "antichess", "double-king", "medusa", "lava", "water", "disappearing", "four-player", "portal", "custom"];
+    if (typeof value.kind === "string" && kinds.includes(value.kind as NewGameKind)) setup.kind = value.kind as NewGameKind;
+    if (typeof value.level === "number" && Number.isInteger(value.level) && value.level >= 1 && value.level <= 20) setup.level = value.level;
+    if (typeof value.timer === "number" && Number.isSafeInteger(value.timer) && value.timer >= 0) setup.timer = value.timer;
+    for (const name of ["whiteName", "blackName", "redName", "blueName"] as const) {
+      if (typeof value[name] === "string" && value[name].length <= 24) setup[name] = value[name];
+    }
+    if (value.variantOpponent === "bot" || value.variantOpponent === "two-player") setup.variantOpponent = value.variantOpponent;
+    if (typeof value.passRemovedSquares === "boolean") setup.passRemovedSquares = value.passRemovedSquares;
+    if (isRecord(value.fourBots) && typeof value.fourBots.w === "boolean" && typeof value.fourBots.u === "boolean"
+      && typeof value.fourBots.b === "boolean" && typeof value.fourBots.r === "boolean") {
+      setup.fourBots = { w: value.fourBots.w, u: value.fourBots.u, b: value.fourBots.b, r: value.fourBots.r };
+    }
+    if (value.portalCreator === "Q" || value.portalCreator === "R" || value.portalCreator === "B" || value.portalCreator === "N" || value.portalCreator === "K") setup.portalCreator = value.portalCreator;
+    if (value.portalOpponentKind === "bot" || value.portalOpponentKind === "two-player") setup.portalOpponentKind = value.portalOpponentKind;
+    if (value.portalMax === 1 || value.portalMax === 2 || value.portalMax === 3) setup.portalMax = value.portalMax;
+    if (typeof value.customGameId === "string" || value.customGameId === null) setup.customGameId = value.customGameId;
+    if (value.customOpponent === "bot" || value.customOpponent === "two-player") setup.customOpponent = value.customOpponent;
+    return setup;
+  } catch (error) {
+    console.error("SpeedChess could not load New Game settings.", error);
+    return {};
+  }
+}
+
+export function saveNewGameSetup(setup: NewGameSetup): void {
+  try {
+    localStorage.setItem(NEW_GAME_SETUP_KEY, JSON.stringify(setup));
+  } catch (error) {
+    console.error("SpeedChess could not save New Game settings.", error);
+  }
 }
 
 export interface Profile {
@@ -543,13 +604,8 @@ export interface ActiveSession {
   mode:
     | { kind: "two-player" }
     | { kind: "bot"; level: number }
-    | { kind: "antichess"; level: number }
-    | { kind: "double-king"; level: number }
-    | { kind: "medusa"; level: number }
-    | { kind: "lava"; level: number }
-    | { kind: "water"; level: number }
-    | { kind: "disappearing"; level: number }
-    | { kind: "four-player" }
+    | { kind: "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing"; level: number; opponent?: "bot" | "two-player"; passRemovedSquares?: boolean }
+    | { kind: "four-player"; bots?: Partial<Record<"w" | "b" | "r" | "u", number>> }
     | { kind: "portal"; opponent: "two-player" | { kind: "bot"; level: number }; creator: PieceType; adjacencyRule?: boolean; portalMax?: number }
     | { kind: "custom"; customPiece?: CustomPieceDef; opponent: "two-player" | { kind: "bot"; level: number } };
 
@@ -570,6 +626,15 @@ function isSquare(value: unknown): value is { file: number; rank: number } {
   return isRecord(value)
     && Number.isInteger(value.file)
     && Number.isInteger(value.rank);
+}
+
+function isStoneEntry(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const piece = value.piece;
+  return isSquare(value) && (piece === undefined || (
+    isRecord(piece) && typeof piece.type === "string"
+    && PIECE_TYPES.has(piece.type as PieceType) && isColor(piece.color)
+  ));
 }
 
 function isColor(value: unknown): value is "w" | "b" | "r" | "u" {
@@ -633,39 +698,39 @@ function normalizeGameState(value: unknown): GameState | null {
           && row.every((active) => typeof active === "boolean")
       )
     ) return null;
-    if (
-      value.eliminatedColors !== undefined
-      && (!Array.isArray(value.eliminatedColors) || !value.eliminatedColors.every(isColor))
-    ) return null;
-    if (
-      value.removedSquares !== undefined
-      && (!Array.isArray(value.removedSquares) || !value.removedSquares.every(isSquare))
-    ) return null;
-    if (
-      value.disappearanceSeed !== undefined
-      && (typeof value.disappearanceSeed !== "number" || !Number.isFinite(value.disappearanceSeed))
-    ) return null;
-    if (
-      value.waterSquares !== undefined
-      && (
-        !Array.isArray(value.waterSquares)
-        || !value.waterSquares.every((water) =>
-          isRecord(water)
-          && Number.isInteger(water.file)
-          && Number.isInteger(water.rank)
-          && typeof water.turnsLeft === "number"
-          && Number.isInteger(water.turnsLeft)
-          && water.turnsLeft >= 0
-          && water.turnsLeft <= 3
-        )
-      )
-    ) return null;
-    if (
-      value.lavaSquares !== undefined
-      && (!Array.isArray(value.lavaSquares) || !value.lavaSquares.every(isSquare))
-    ) return null;
     activeSquares = value.activeSquares as boolean[][];
   }
+  if (
+    value.eliminatedColors !== undefined
+    && (!Array.isArray(value.eliminatedColors) || !value.eliminatedColors.every(isColor))
+  ) return null;
+  if (
+    value.removedSquares !== undefined
+    && (!Array.isArray(value.removedSquares) || !value.removedSquares.every(isSquare))
+  ) return null;
+  if (
+    value.disappearanceSeed !== undefined
+    && (typeof value.disappearanceSeed !== "number" || !Number.isFinite(value.disappearanceSeed))
+  ) return null;
+  if (
+    value.waterSquares !== undefined
+    && (
+      !Array.isArray(value.waterSquares)
+      || !value.waterSquares.every((water) =>
+        isRecord(water)
+        && Number.isInteger(water.file)
+        && Number.isInteger(water.rank)
+        && typeof water.turnsLeft === "number"
+        && Number.isInteger(water.turnsLeft)
+        && water.turnsLeft >= 0
+        && water.turnsLeft <= 3
+      )
+    )
+  ) return null;
+  if (
+    value.lavaSquares !== undefined
+    && (!Array.isArray(value.lavaSquares) || !value.lavaSquares.every(isSquare))
+  ) return null;
   for (let rank = 0; rank < board.length; rank++) {
     const row = board[rank];
     if (!Array.isArray(row) || row.length !== width) return null;
@@ -680,6 +745,7 @@ function normalizeGameState(value: unknown): GameState | null {
         || (piece.customId !== undefined && typeof piece.customId !== "string")
         || (piece.kingId !== undefined && piece.kingId !== "red" && piece.kingId !== "blue")
         || (piece.medusa !== undefined && typeof piece.medusa !== "boolean")
+        || (piece.medusaHome !== undefined && !isSquare(piece.medusaHome))
       ) return null;
       if (
         piece !== null
@@ -715,8 +781,9 @@ function normalizeGameState(value: unknown): GameState | null {
   ) return null;
   if (
     value.stoneSquares !== undefined
-    && (!Array.isArray(value.stoneSquares) || !value.stoneSquares.every(isSquare))
+    && (!Array.isArray(value.stoneSquares) || !value.stoneSquares.every(isStoneEntry))
   ) return null;
+  if (value.passRemovedSquares !== undefined && typeof value.passRemovedSquares !== "boolean") return null;
   if (value.customPiece !== undefined && !isCustomPieceDef(value.customPiece)) return null;
   if (
     value.customPieces !== undefined
@@ -758,9 +825,15 @@ function isActiveMode(value: unknown): value is ActiveSession["mode"] {
     return typeof value.level === "number" && Number.isFinite(value.level);
   }
   if (value.kind === "antichess" || value.kind === "double-king" || value.kind === "medusa" || value.kind === "lava" || value.kind === "water" || value.kind === "disappearing") {
-    return typeof value.level === "number" && Number.isFinite(value.level);
+    return typeof value.level === "number" && Number.isFinite(value.level)
+      && (value.opponent === undefined || value.opponent === "bot" || value.opponent === "two-player")
+      && (value.passRemovedSquares === undefined || typeof value.passRemovedSquares === "boolean");
   }
-  if (value.kind === "four-player") return true;
+  if (value.kind === "four-player") {
+    return value.bots === undefined || (isRecord(value.bots)
+      && Object.entries(value.bots).every(([color, level]) =>
+        isColor(color) && typeof level === "number" && Number.isInteger(level) && level >= 1 && level <= 20));
+  }
   if (value.kind !== "portal" && value.kind !== "custom") return false;
   if (typeof value.opponent === "string") {
     if (value.opponent !== "two-player") return false;

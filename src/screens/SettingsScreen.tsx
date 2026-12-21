@@ -4,7 +4,7 @@ import { useGame } from "../GameContext";
 
 export function SettingsScreen() {
   const nav = useNavigate();
-  const { store, updateSetting } = useGame();
+  const { store, updateSetting, hasCurrentGame } = useGame();
   const s = store.settings;
 
   const goBack = () => {
@@ -25,6 +25,7 @@ export function SettingsScreen() {
           ← Back
         </a>
         <Link to="/">⌂ Home</Link>
+        {hasCurrentGame && <Link to="/play">▶ Return to game</Link>}
       </div>
       <header className="setup-header">
         <h1>⚙ Settings</h1>

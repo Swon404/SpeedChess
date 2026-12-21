@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useGame } from "../GameContext";
 
 export function HomeScreen() {
-  const { activeProfile } = useGame();
+  const { activeProfile, hasCurrentGame } = useGame();
   return (
     <div className="screen home">
       <h1>♞ SpeedChess</h1>
@@ -13,7 +13,8 @@ export function HomeScreen() {
           : <Link to="/profiles">Create a player to get started</Link>}
       </div>
       <div className="menu">
-        <Link className="menu-btn" to="/new">▶ Play</Link>
+        {hasCurrentGame && <Link className="menu-btn resume-game" to="/play">▶ Return to current game</Link>}
+        <Link className="menu-btn" to="/new">{hasCurrentGame ? "＋ New game" : "▶ Play"}</Link>
         <Link className="menu-btn" to="/speedruns">⏱ Speedruns</Link>
         <Link className="menu-btn" to="/puzzles">🧩 Puzzles</Link>
         <Link className="menu-btn" to="/learn">🧠 Learn</Link>

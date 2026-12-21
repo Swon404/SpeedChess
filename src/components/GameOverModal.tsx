@@ -47,7 +47,7 @@ export function GameOverModal() {
     const loserName = result.winner === "w" ? players.b : players.w;
     title = result.kind === "checkmate" ? "Checkmate!" : "Time's up!";
     subtitle = result.kind === "checkmate"
-      ? `${winnerName} wins against ${loserName}.`
+      ? mode.kind === "four-player" ? `${winnerName} is the last player remaining.` : `${winnerName} wins against ${loserName}.`
       : `${loserName} ran out of time while in check. ${winnerName} wins.`;
     emoji = "🏆";
   } else if (result.kind === "antichess") {
@@ -183,21 +183,7 @@ export function GameOverModal() {
                     Rematch
                   </button>
                   {mode.kind !== "four-player" && <button onClick={() => newGame(
-                    mode.kind === "bot"
-                      ? { kind: "bot", level: mode.level }
-                      : mode.kind === "antichess"
-                        ? { kind: "antichess", level: mode.level }
-                        : mode.kind === "double-king"
-                          ? { kind: "double-king", level: mode.level }
-                          : mode.kind === "medusa"
-                            ? { kind: "medusa", level: mode.level }
-                            : mode.kind === "lava"
-                              ? { kind: "lava", level: mode.level }
-                              : mode.kind === "water"
-                                ? { kind: "water", level: mode.level }
-                                : mode.kind === "disappearing"
-                                  ? { kind: "disappearing", level: mode.level }
-                      : { kind: "two-player" },
+                    mode,
                     { w: players.b, b: players.w },
                     activeCustomGame ? { customGame: activeCustomGame } : undefined
                   )}>

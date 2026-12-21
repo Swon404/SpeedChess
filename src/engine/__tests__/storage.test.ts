@@ -1,12 +1,15 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getPerformanceSummary,
   load,
   loadActiveSession,
+  loadNewGameSetup,
   recordResult,
+  saveNewGameSetup,
+  type NewGameSetup,
   type Store
 } from "../storage";
-import { initialState } from "../board";
+import { disappearingInitialState, fourPlayerInitialState, initialState, medusaInitialState } from "../board";
 
 function installStorage(raw?: string) {
   const values = new Map<string, string>();
@@ -76,6 +79,56 @@ function makeStore(): Store {
 afterEach(() => {
   // @ts-expect-error test cleanup
   delete globalThis.localStorage;
+});
+
+describe("New Game setup", () => {
+  it("remembers every setup choice", () => {
+    installStorage();
+    const setup: NewGameSetup = {
+      kind: "four-player",
+      level: 8,
+      timer: 47,
+      whiteName: "White",
+      blackName: "Black",
+      redName: "Red",
+      blueName: "Blue",
+      variantOpponent: "two-player",
+      passRemovedSquares: true,
+      fourBots: { w: true, b: false, r: true, u: false },
+      portalCreator: "Q",
+      portalOpponentKind: "two-player",
+      portalMax: 3,
+      customGameId: "board-1",
+      customOpponent: "two-player"
+    };
+    saveNewGameSetup(setup);
+    expect(loadNewGameSetup()).toEqual(setup);
+  });
+
+  it("ignores invalid fields while restoring valid ones", () => {
+    installStorage();
+    localStorage.setItem("speedchess.v1.new-game-setup", JSON.stringify({
+      kind: "unknown", level: 21, timer: -1, whiteName: "Player",
+      passRemovedSquares: true, fourBots: { w: true }, portalCreator: "P",
+      portalMax: 4, customGameId: null
+    }));
+    expect(loadNewGameSetup()).toEqual({
+      whiteName: "Player", passRemovedSquares: true, customGameId: null
+    });
+  });
+
+  it("falls back when there is no setup or the saved JSON is malformed", () => {
+    installStorage();
+    expect(loadNewGameSetup()).toEqual({});
+    localStorage.setItem("speedchess.v1.new-game-setup", "{");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(loadNewGameSetup()).toEqual({});
+      expect(error).toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
 });
 
 describe("storage performance history", () => {
@@ -194,6 +247,35 @@ describe("storage performance history", () => {
 });
 
 describe("active session recovery", () => {
+  it("restores variant options and Medusa identities", () => {
+    installStorage();
+    const state = medusaInitialState();
+    state.stoneSquares = [{ file: 2, rank: 2, piece: { type: "Q", color: "b" } }];
+    localStorage.setItem("speedchess.v1.active", JSON.stringify({
+      mode: { kind: "medusa", level: 2, opponent: "two-player" },
+      players: { w: "White", b: "Black" }, stack: [state], timeLeft: null, savedAt: 123
+    }));
+    const restored = loadActiveSession();
+    expect(restored?.mode).toEqual({ kind: "medusa", level: 2, opponent: "two-player" });
+    expect(restored?.stack[0].board[0][1]?.medusaHome).toEqual({ file: 1, rank: 0 });
+    expect(restored?.stack[0].stoneSquares?.[0].piece?.type).toBe("Q");
+  });
+
+  it("restores disappearing-square and four-player bot settings", () => {
+    installStorage();
+    const state = disappearingInitialState(42, true);
+    localStorage.setItem("speedchess.v1.active", JSON.stringify({
+      mode: { kind: "disappearing", level: 1, opponent: "two-player", passRemovedSquares: true },
+      players: { w: "White", b: "Black" }, stack: [state], timeLeft: null, savedAt: 123
+    }));
+    expect(loadActiveSession()?.stack[0].passRemovedSquares).toBe(true);
+    localStorage.setItem("speedchess.v1.active", JSON.stringify({
+      mode: { kind: "four-player", bots: { w: 1, u: 1, b: 2, r: 3 } },
+      players: { w: "White", b: "Black", u: "Blue", r: "Red" }, stack: [fourPlayerInitialState()], timeLeft: null, savedAt: 123
+    }));
+    expect(loadActiveSession()?.mode).toEqual({ kind: "four-player", bots: { w: 1, u: 1, b: 2, r: 3 } });
+  });
+
   it("migrates older game states with missing runtime arrays", () => {
     installStorage();
     const state = initialState() as typeof initialState extends () => infer T ? T : never;

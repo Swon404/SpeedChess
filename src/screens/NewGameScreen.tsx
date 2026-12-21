@@ -1,43 +1,48 @@
 ﻿import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { TimerPicker } from "../components/TimerPicker";
-import type { PieceType } from "../engine/board";
+import type { Color, PieceType } from "../engine/board";
 import { useGame } from "../GameContext";
-import { deleteCustomGame, type SavedCustomGame } from "../engine/storage";
-
-type Kind = "two-player" | "bot" | "antichess" | "double-king" | "medusa" | "lava" | "water" | "disappearing" | "four-player" | "portal" | "custom";
+import { deleteCustomGame, loadNewGameSetup, saveNewGameSetup, type NewGameKind, type SavedCustomGame } from "../engine/storage";
 
 export function NewGameScreen() {
   const nav = useNavigate();
   const location = useLocation();
   const { newGame, store, updateSetting, addProfile, setActiveProfile, activeProfile } = useGame();
 
-  const [kind, setKind] = useState<Kind>("bot");
-  const [level, setLevel] = useState<number>(1);
-  const [timer, setTimer] = useState<number>(store.settings.timerSeconds);
+  const [savedSetup] = useState(loadNewGameSetup);
+  const [designerGame] = useState(() => (location.state as { customGame?: SavedCustomGame } | null)?.customGame);
+  const [kind, setKind] = useState<NewGameKind>(designerGame ? "custom" : savedSetup.kind ?? "bot");
+  const [level, setLevel] = useState<number>(savedSetup.level ?? 1);
+  const [timer, setTimer] = useState<number>(savedSetup.timer ?? store.settings.timerSeconds);
   const [timerValid, setTimerValid] = useState(true);
-  const [whiteName, setWhiteName] = useState<string>(activeProfile?.name ?? "");
-  const [blackName, setBlackName] = useState<string>("");
-  const [redName, setRedName] = useState<string>("");
-  const [blueName, setBlueName] = useState<string>("");
+  const [whiteName, setWhiteName] = useState<string>(savedSetup.whiteName ?? activeProfile?.name ?? "");
+  const [blackName, setBlackName] = useState<string>(savedSetup.blackName ?? "");
+  const [redName, setRedName] = useState<string>(savedSetup.redName ?? "");
+  const [blueName, setBlueName] = useState<string>(savedSetup.blueName ?? "");
+  const [variantOpponent, setVariantOpponent] = useState<"bot" | "two-player">(savedSetup.variantOpponent ?? "bot");
+  const [passRemovedSquares, setPassRemovedSquares] = useState(savedSetup.passRemovedSquares ?? false);
+  const [fourBots, setFourBots] = useState<Record<Color, boolean>>(savedSetup.fourBots ?? { w: false, b: false, r: false, u: false });
 
   // Portal Chess sub-options
-  const [portalCreator, setPortalCreator] = useState<PieceType>(store.settings.portalCreatorDefault);
-  const [portalOpponentKind, setPortalOpponentKind] = useState<"two-player" | "bot">(store.settings.portalOpponentDefault);
-  const [portalMax, setPortalMax] = useState<1 | 2 | 3>(store.settings.portalMaxDefault);
+  const [portalCreator, setPortalCreator] = useState<PieceType>(savedSetup.portalCreator ?? store.settings.portalCreatorDefault);
+  const [portalOpponentKind, setPortalOpponentKind] = useState<"two-player" | "bot">(savedSetup.portalOpponentKind ?? store.settings.portalOpponentDefault);
+  const [portalMax, setPortalMax] = useState<1 | 2 | 3>(savedSetup.portalMax ?? store.settings.portalMaxDefault);
 
   // Custom Game sub-options
-  const [customGame, setCustomGame] = useState<SavedCustomGame | null>(null);
-  const [customOpponent, setCustomOpponent] = useState<"two-player" | "bot">("bot");
+  const [customGame, setCustomGame] = useState<SavedCustomGame | null>(
+    () => designerGame ?? store.settings.savedCustomGames.find((game) => game.id === savedSetup.customGameId) ?? null
+  );
+  const [customOpponent, setCustomOpponent] = useState<"two-player" | "bot">(savedSetup.customOpponent ?? "bot");
 
-  // Restore state arriving from designer screens
   useEffect(() => {
-    const s = location.state as { customGame?: SavedCustomGame; customDef?: unknown } | null;
-    if (s?.customGame) {
-      setCustomGame(s.customGame);
-      setKind("custom");
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    saveNewGameSetup({
+      kind, level, timer, whiteName, blackName, redName, blueName,
+      variantOpponent, passRemovedSquares, fourBots, portalCreator,
+      portalOpponentKind, portalMax, customGameId: customGame?.id ?? null, customOpponent
+    });
+  }, [kind, level, timer, whiteName, blackName, redName, blueName, variantOpponent,
+    passRemovedSquares, fourBots, portalCreator, portalOpponentKind, portalMax, customGame, customOpponent]);
 
   const maxLevel = kind === "bot" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing" ? 20 : 10;
   useEffect(() => {
@@ -71,7 +76,7 @@ export function NewGameScreen() {
     updateSetting("portalOpponentDefault", portalOpponentKind);
     updateSetting("portalMaxDefault", portalMax);
 
-    const w = ensureProfile(whiteName || "Player 1");
+    const w = kind === "four-player" && fourBots.w ? `White Bot Lv ${level}` : ensureProfile(whiteName || "Player 1");
     const wProf = store.profiles.find((p) => p.name.toLowerCase() === w.toLowerCase());
     if (wProf) setActiveProfile(wProf.id);
 
@@ -81,22 +86,24 @@ export function NewGameScreen() {
     } else if (kind === "bot") {
       newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
     } else if (kind === "antichess") {
-      newGame({ kind: "antichess", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+      newGame({ kind: "antichess", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "double-king") {
-      newGame({ kind: "double-king", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+      newGame({ kind: "double-king", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "medusa") {
-      newGame({ kind: "medusa", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+      newGame({ kind: "medusa", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "lava") {
-      newGame({ kind: "lava", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+      newGame({ kind: "lava", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "water") {
-      newGame({ kind: "water", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+      newGame({ kind: "water", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "disappearing") {
-      newGame({ kind: "disappearing", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+      newGame({ kind: "disappearing", level, opponent: variantOpponent, passRemovedSquares }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "four-player") {
-      const b = ensureProfile(blackName || "Black");
-      const r = ensureProfile(redName || "Red");
-      const u = ensureProfile(blueName || "Blue");
-      newGame({ kind: "four-player" }, { w, b, r, u }, timerOptions);
+      const b = fourBots.b ? `Black Bot Lv ${level}` : ensureProfile(blackName || "Black");
+      const r = fourBots.r ? `Red Bot Lv ${level}` : ensureProfile(redName || "Red");
+      const u = fourBots.u ? `Blue Bot Lv ${level}` : ensureProfile(blueName || "Blue");
+      const bots: Partial<Record<Color, number>> = {};
+      for (const color of ["w", "u", "b", "r"] as const) if (fourBots[color]) bots[color] = level;
+      newGame({ kind: "four-player", bots }, { w, b, r, u }, timerOptions);
     } else if (kind === "portal") {
       if (portalOpponentKind === "two-player") {
         const b = ensureProfile(blackName || "Player 2");
@@ -129,19 +136,16 @@ export function NewGameScreen() {
     nav("/play");
   };
 
+  const isVariant = kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing";
   const showBlackName =
     kind === "two-player" ||
-    kind === "four-player" ||
+    (isVariant && variantOpponent === "two-player") ||
     (kind === "portal" && portalOpponentKind === "two-player") ||
     (kind === "custom" && customOpponent === "two-player");
   const showLevel =
     kind === "bot" ||
-    kind === "antichess" ||
-    kind === "double-king" ||
-    kind === "medusa" ||
-    kind === "lava" ||
-    kind === "water" ||
-    kind === "disappearing" ||
+    (isVariant && variantOpponent === "bot") ||
+    (kind === "four-player" && Object.values(fourBots).some(Boolean)) ||
     (kind === "portal" && portalOpponentKind === "bot") ||
     (kind === "custom" && customOpponent === "bot");
 
@@ -165,9 +169,9 @@ export function NewGameScreen() {
             ["antichess", "Antichess", "Lose every piece to win"],
             ["double-king", "Double King", "Defeat both red and blue kings"],
             ["medusa", "Medusa", "Knights turn captured squares to stone"],
-            ["lava", "Lava", "Every capture leaves a deadly lava square"],
+            ["lava", "Lava", "Captured squares turn to lava"],
             ["water", "Water Chess", "Move within three turns or disappear"],
-            ["disappearing", "Disappearing Squares", "A random square vanishes each move"],
+            ["disappearing", "Disappearing Squares", "A random square vanishes every three moves"],
             ["four-player", "Four-player", "Clockwise local free-for-all on a 14×14 cross board"],
             ["two-player", "Two players", "Pass-and-play on one device"],
             ["portal", "Portal Chess", "Create and use portals"],
@@ -186,6 +190,42 @@ export function NewGameScreen() {
           ))}
         </div>
       </fieldset>
+
+      {isVariant && (
+        <fieldset className="setup-section">
+          <legend>Opponent</legend>
+          <label><input type="radio" name="variant-opponent" checked={variantOpponent === "bot"} onChange={() => setVariantOpponent("bot")} /> Play the bot</label>
+          <label><input type="radio" name="variant-opponent" checked={variantOpponent === "two-player"} onChange={() => setVariantOpponent("two-player")} /> Two players on this device</label>
+        </fieldset>
+      )}
+      {kind === "disappearing" && (
+        <fieldset className="setup-section">
+          <legend>Disappeared squares</legend>
+          <label><input type="checkbox" checked={passRemovedSquares} onChange={(event) => setPassRemovedSquares(event.target.checked)} /> Sliding pieces can cross disappeared squares</label>
+          <p className="hint">No piece can land on a disappeared square.</p>
+        </fieldset>
+      )}
+      {kind === "four-player" && (
+        <fieldset className="setup-section">
+          <legend>Four-player free-for-all</legend>
+          {([
+            ["w", "White", whiteName, setWhiteName],
+            ["u", "Blue", blueName, setBlueName],
+            ["b", "Black", blackName, setBlackName],
+            ["r", "Red", redName, setRedName]
+          ] as const).map(([color, label, name, setName]) => (
+            <div key={color}>
+              <label>{label} player
+                <select value={fourBots[color] ? "bot" : "human"} onChange={(event) => setFourBots({ ...fourBots, [color]: event.target.value === "bot" })}>
+                  <option value="human">Human</option><option value="bot">Bot</option>
+                </select>
+              </label>
+              {!fourBots[color] && <input className="name-input" aria-label={`${label} name`} placeholder={label} value={name} onChange={(event) => setName(event.target.value)} maxLength={24} />}
+            </div>
+          ))}
+          {Object.values(fourBots).every(Boolean) && <p className="hint">All four bots will play automatically.</p>}
+        </fieldset>
+      )}
 
       {/* Portal sub-options */}
       {kind === "portal" && (
@@ -269,7 +309,7 @@ export function NewGameScreen() {
       )}
 
       {/* White player name */}
-      <section>
+      {kind !== "four-player" && <section>
         <h3>&#9817; White player</h3>
         <input
           className="name-input"
@@ -286,7 +326,7 @@ export function NewGameScreen() {
             ))}
           </div>
         )}
-      </section>
+      </section>}
 
       {/* Black player name */}
       {showBlackName && (
@@ -308,33 +348,6 @@ export function NewGameScreen() {
             </div>
           )}
 
-          {kind === "four-player" && (
-            <section>
-              <h3>Other players</h3>
-              <label>
-                Red player
-                <input
-                  className="name-input"
-                  type="text"
-                  placeholder="Red"
-                  value={redName}
-                  onChange={(event) => setRedName(event.target.value)}
-                  maxLength={24}
-                />
-              </label>
-              <label>
-                Blue player
-                <input
-                  className="name-input"
-                  type="text"
-                  placeholder="Blue"
-                  value={blueName}
-                  onChange={(event) => setBlueName(event.target.value)}
-                  maxLength={24}
-                />
-              </label>
-            </section>
-          )}
           <p className="hint">New names are saved as profiles so stats track over time.</p>
         </section>
       )}

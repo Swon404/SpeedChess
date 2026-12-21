@@ -8,18 +8,7 @@ import { MoveList } from "../components/MoveList";
 import { useGame } from "../GameContext";
 import { pieceTourVisitedSquares } from "../engine/speedrun";
 import { squareName } from "../engine/board";
-
-function slideDurationMs(speed: "normal" | "slow" | "very-slow", isMobile: boolean): number {
-  if (isMobile) {
-    if (speed === "very-slow") return 850;
-    if (speed === "slow") return 550;
-    return 350;
-  }
-
-  if (speed === "very-slow") return 650;
-  if (speed === "slow") return 400;
-  return 250;
-}
+import { slideDurationMs } from "../engine/animation";
 
 function formatElapsed(milliseconds: number): string {
   const centiseconds = Math.floor(milliseconds / 10) % 100;
@@ -40,7 +29,7 @@ export function GameScreen() {
   const {
     mode, state, store, activeCustomGame, paused, togglePause,
     moveFeedback, timeLeft, result, speedrunElapsedMs, speedrunStarted,
-    queenChaseHits, queenChaseRemainingMs, queenChaseTarget
+    queenChaseHits, queenChaseRemainingMs, queenChaseTarget, players, isBotThinking
   } = useGame();
   const shouldAutoFlip = mode.kind === "two-player" && store.settings.autoFlip;
   const targetFlipped = shouldAutoFlip && state.turn === "b";
@@ -50,7 +39,9 @@ export function GameScreen() {
     state.customPiece || (state.customPieces && Object.keys(state.customPieces).length > 0)
   );
   const coachLabel =
-    mode.kind === "speedrun"
+    mode.kind === "four-player"
+      ? "Four-player"
+      : mode.kind === "speedrun"
       ? "Speedrun"
       : mode.kind === "antichess"
         ? "Antichess coach"
@@ -69,18 +60,20 @@ export function GameScreen() {
       : mode.kind === "custom" || hasCustomPieces
         ? "Custom coach"
         : "Stockfish coach";
-  const statusDetail = mode.kind === "antichess"
+  const statusDetail = mode.kind === "four-player"
+    ? "White, Blue, Black, then Red. The last active player wins."
+    : mode.kind === "antichess"
     ? "Captures are compulsory. Lose every piece or have no legal move to win."
     : mode.kind === "double-king"
       ? "Keep both kings safe. A checkmated king is removed; defeat both to win."
       : mode.kind === "medusa"
-        ? "Medusa replaces knights. After a capture it returns, and the victim square becomes stone."
+        ? "Medusa returns to its starting square after a capture. The captured piece becomes stone."
         : mode.kind === "lava"
-          ? "Captures leave lava. The attacker returns; landing on lava destroys the piece."
+          ? "After a capture the attacker stands safely on lava. Once vacated, lava cannot be entered."
           : mode.kind === "water"
             ? "Every landing creates water for 3 turns. Move that piece before its counter reaches zero."
             : mode.kind === "disappearing"
-              ? "One empty square disappears after each move. Sliding pieces stop; knights can jump across."
+              ? `One empty square disappears every three moves. Sliding pieces ${state.passRemovedSquares ? "can cross" : "cannot cross"} missing squares.`
     : mode.kind === "speedrun"
     ? mode.category.kind === "queen-chase"
       ? `${queenChaseHits} targets reached. Each target adds 1 second.`
@@ -143,6 +136,12 @@ export function GameScreen() {
         <Link to="/settings">⚙ Settings</Link>
       </div>
       {mode.kind !== "speedrun" && <Clock />}
+      {mode.kind === "four-player" && result.kind === "ongoing" && (
+        <div className={`turn-banner turn-${state.turn}`} role="status" aria-live="polite">
+          {({ w: "White", u: "Blue", b: "Black", r: "Red" } as const)[state.turn]}: {players[state.turn] ?? state.turn}
+          {isBotThinking ? " is thinking" : " to move"}
+        </div>
+      )}
       <div className="game-status-line" role="status" aria-live="polite">
         <strong>{coachLabel}</strong>
         <span>
@@ -190,6 +189,7 @@ export function GameScreen() {
         )}
       </div>
       <Controls />
+      {result.kind !== "ongoing" && <p className="hint">King squares are outlined; a gold king marker shows where a removed king was last seen.</p>}
       <MoveList />
       <GameOverModal />
     </div>

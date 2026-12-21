@@ -110,7 +110,12 @@ function slidingMoves(state: GameState, from: Square, dirs: Dir[], piece: Piece)
   for (const d of dirs) {
     let cur = add(from, d);
     while (inBounds(cur, state)) {
-      if (isStoneSquare(state, cur) || isRemovedSquare(state, cur)) break;
+      if (isStoneSquare(state, cur)) break;
+      if (isRemovedSquare(state, cur)) {
+        if (!state.passRemovedSquares) break;
+        cur = add(cur, d);
+        continue;
+      }
       const target = pieceAt(state, cur);
       if (!target) {
         out.push({ from, to: cur, piece: piece.type, color: piece.color });
@@ -275,7 +280,12 @@ function customPieceMoves(state: GameState, from: Square, def: CustomPieceDef, p
     let steps = 0;
     while (inBounds(cur, state) && steps < cap) {
       steps++;
-      if (isStoneSquare(state, cur) || isRemovedSquare(state, cur)) break;
+      if (isStoneSquare(state, cur)) break;
+      if (isRemovedSquare(state, cur)) {
+        if (!state.passRemovedSquares) break;
+        cur = { file: cur.file + df, rank: cur.rank + dr };
+        continue;
+      }
       const target = pieceAt(state, cur);
       if (!target) {
         out.push({ from, to: { ...cur }, piece: piece.type, color: piece.color });
@@ -317,6 +327,8 @@ export function pseudoMovesFrom(state: GameState, from: Square): Move[] {
         if (kSide
           && !pieceAt(state, { file: 5, rank })
           && !pieceAt(state, { file: 6, rank })
+          && !isLavaSquare(state, { file: 5, rank })
+          && !isLavaSquare(state, { file: 6, rank })
           && !isSquareAttacked(state, { file: 5, rank }, opposite(p.color))
           && !isSquareAttacked(state, { file: 6, rank }, opposite(p.color))
           && pieceAt(state, { file: rookFile, rank })?.type === "R") {
@@ -326,6 +338,8 @@ export function pseudoMovesFrom(state: GameState, from: Square): Move[] {
           && !pieceAt(state, { file: 1, rank })
           && !pieceAt(state, { file: 2, rank })
           && !pieceAt(state, { file: 3, rank })
+          && !isLavaSquare(state, { file: 2, rank })
+          && !isLavaSquare(state, { file: 3, rank })
           && !isSquareAttacked(state, { file: 3, rank }, opposite(p.color))
           && !isSquareAttacked(state, { file: 2, rank }, opposite(p.color))
           && pieceAt(state, { file: 0, rank })?.type === "R") {
@@ -370,7 +384,12 @@ export function isSquareAttacked(state: GameState, sq: Square, by: Color): boole
   for (const d of BISHOP_DIRS) {
     let cur = add(sq, d);
     while (inBounds(cur, state)) {
-      if (isStoneSquare(state, cur) || isRemovedSquare(state, cur)) break;
+      if (isStoneSquare(state, cur)) break;
+      if (isRemovedSquare(state, cur)) {
+        if (!state.passRemovedSquares) break;
+        cur = add(cur, d);
+        continue;
+      }
       const p = pieceAt(state, cur);
       if (p) {
         if (p.color === by && (p.type === "B" || p.type === "Q")) return true;
@@ -382,7 +401,12 @@ export function isSquareAttacked(state: GameState, sq: Square, by: Color): boole
   for (const d of ROOK_DIRS) {
     let cur = add(sq, d);
     while (inBounds(cur, state)) {
-      if (isStoneSquare(state, cur) || isRemovedSquare(state, cur)) break;
+      if (isStoneSquare(state, cur)) break;
+      if (isRemovedSquare(state, cur)) {
+        if (!state.passRemovedSquares) break;
+        cur = add(cur, d);
+        continue;
+      }
       const p = pieceAt(state, cur);
       if (p) {
         if (p.color === by && (p.type === "R" || p.type === "Q")) return true;
@@ -446,6 +470,13 @@ export function makeMove(state: GameState, move: Move, resolveDoubleKing = true)
   const ns = cloneState(state);
   const piece = ns.board[move.from.rank][move.from.file];
   if (!piece) throw new Error("No piece on from-square");
+  const capturedSquare = move.isEnPassant
+    ? { file: move.to.file, rank: move.from.rank }
+    : move.to;
+  const capturedPiece = ns.board[capturedSquare.rank][capturedSquare.file];
+  if (ns.variant === "four-player" && capturedPiece?.type === "K") {
+    ns.eliminatedColors = Array.from(new Set([...(ns.eliminatedColors ?? []), capturedPiece.color]));
+  }
   ns.board[move.from.rank][move.from.file] = null;
   if (ns.variant === "water") {
     ns.waterSquares = (ns.waterSquares ?? []).filter((water) =>
@@ -496,26 +527,22 @@ export function makeMove(state: GameState, move: Move, resolveDoubleKing = true)
 
   const medusaCapture = Boolean(piece.medusa && move.captured);
   const lavaCapture = Boolean(ns.variant === "lava" && move.captured);
-  const returnsAfterCapture = medusaCapture || lavaCapture;
-  const landing: Square = returnsAfterCapture ? move.from : move.to;
+  const landing: Square = medusaCapture ? (piece.medusaHome ?? move.from) : move.to;
 
   // Place piece (with promotion) at landing square.
   const placed: Piece = move.promotion
     ? { type: move.promotion, color: piece.color }
     : piece;
-  if (returnsAfterCapture) {
-    if (medusaCapture) {
-      ns.stoneSquares = [...(ns.stoneSquares ?? []), { ...move.to }];
-    } else if (lavaCapture) {
-      ns.lavaSquares = [...(ns.lavaSquares ?? []), { ...move.to }];
-    }
-    if (!isStoneSquare(ns, move.from) && !isLavaSquare(ns, move.from)) {
-      ns.board[move.from.rank][move.from.file] = placed;
-    }
-  } else {
-    if (!isLavaSquare(ns, landing)) {
+  if (medusaCapture) {
+    ns.stoneSquares = [...(ns.stoneSquares ?? []), { ...capturedSquare, piece: capturedPiece ?? undefined }];
+    if (!ns.board[landing.rank]?.[landing.file] && !isStoneSquare(ns, landing) && !isLavaSquare(ns, landing) && !isRemovedSquare(ns, landing)) {
       ns.board[landing.rank][landing.file] = placed;
     }
+  } else {
+    if (lavaCapture && !isLavaSquare(ns, capturedSquare)) {
+      ns.lavaSquares = [...(ns.lavaSquares ?? []), { ...capturedSquare }];
+    }
+    ns.board[landing.rank][landing.file] = placed;
   }
   if (ns.variant === "water") {
     const expired: Square[] = [];
@@ -592,7 +619,7 @@ export function makeMove(state: GameState, move: Move, resolveDoubleKing = true)
       ? nextFourPlayerTurn(ns, piece.color)
       : opposite(piece.color);
   ns.history.push(move);
-  if (ns.variant === "disappearing") {
+  if (ns.variant === "disappearing" && (ns.history.length - ns.forfeits.length) % 3 === 0) {
     const eligible: Square[] = [];
     for (let rank = 0; rank < boardHeight(ns); rank++) {
       for (let file = 0; file < boardWidth(ns); file++) {
@@ -618,14 +645,18 @@ export function makeMove(state: GameState, move: Move, resolveDoubleKing = true)
   if (!ns.positionKeys) ns.positionKeys = [];
   ns.positionKeys.push(positionKey(ns));
   if (resolveDoubleKing && ns.variant === "double-king") {
-    const checked = checkedKings(ns, ns.turn);
-    if (checked.length > 0 && allLegalMoves(ns).length === 0) {
-      for (const square of checked) ns.board[square.rank][square.file] = null;
-      ns.positionKeys.push(positionKey(ns));
+    const movingKings = kingsOf(ns, piece.color);
+    if (movingKings.length > 1 && checkedKings(ns, piece.color).length < movingKings.length) {
+      for (const square of checkedKings(ns, piece.color)) ns.board[square.rank][square.file] = null;
     }
+    for (const square of checkedKings(ns, ns.turn)) {
+      if (!canSaveKing(ns, square)) ns.board[square.rank][square.file] = null;
+    }
+    ns.positionKeys[ns.positionKeys.length - 1] = positionKey(ns);
   }
   if (resolveDoubleKing && ns.variant === "four-player") {
     for (let attempt = 0; attempt < FOUR_PLAYER_ORDER.length; attempt++) {
+      if (FOUR_PLAYER_ORDER.filter((color) => !ns.eliminatedColors?.includes(color)).length <= 1) break;
       if (allLegalMoves(ns).length > 0) break;
       const eliminated = ns.turn;
       ns.eliminatedColors = Array.from(
@@ -661,12 +692,15 @@ export function forfeitMove(state: GameState): GameState {
     san: "—"
   } as Move);
   if (ns.turn === "b") ns.fullmove++;
+  if (checked && ns.variant === "four-player") {
+    ns.eliminatedColors = Array.from(new Set([...(ns.eliminatedColors ?? []), ns.turn]));
+  }
   ns.turn = ns.variant === "four-player"
     ? nextFourPlayerTurn(ns, ns.turn)
     : opposite(ns.turn);
   ns.halfmove++;
   ns.enPassant = null;
-  if (checked) ns.timedOutWinner = opposite(state.turn);
+  if (checked && ns.variant !== "four-player") ns.timedOutWinner = opposite(state.turn);
   if (!ns.positionKeys) ns.positionKeys = [];
   ns.positionKeys.push(positionKey(ns));
   return ns;
@@ -676,7 +710,10 @@ export function legalMovesFrom(state: GameState, from: Square): Move[] {
   const p = pieceAt(state, from);
   if (!p || p.color !== state.turn) return [];
   if (state.eliminatedColors?.includes(p.color)) return [];
-  const pseudo = pseudoMovesFrom(state, from);
+  const generated = pseudoMovesFrom(state, from);
+  const pseudo = state.variant === "lava"
+    ? generated.filter((move) => !isLavaSquare(state, move.to) || Boolean(pieceAt(state, move.to)))
+    : generated;
   if (state.variant === "antichess") {
     const captureAvailable = hasAntichessCapture(state);
     return captureAvailable
@@ -693,7 +730,10 @@ export function legalMovesFrom(state: GameState, from: Square): Move[] {
   // onto a portal is just a normal move now — no on-the-spot teleport.)
   for (const m of pseudo) {
     const ns = makeMove(state, m, false);
-    if (!inCheck(ns, p.color)) out.push(m);
+    if (state.variant === "double-king") {
+      const kings = kingsOf(ns, p.color);
+      if (kings.some((king) => !enemyColors(p.color, ns).some((enemy) => isSquareAttacked(ns, king, enemy)))) out.push(m);
+    } else if (!inCheck(ns, p.color)) out.push(m);
   }
 
   // Portal Chess (deferred warp): if this piece is currently sitting on its
@@ -729,6 +769,26 @@ export function legalMovesFrom(state: GameState, from: Square): Move[] {
   }
 
   return out;
+}
+
+function canSaveKing(state: GameState, king: Square): boolean {
+  const kingPiece = pieceAt(state, king);
+  if (!kingPiece) return false;
+  for (let rank = 0; rank < boardHeight(state); rank++) {
+    for (let file = 0; file < boardWidth(state); file++) {
+      const from = { file, rank };
+      if (pieceAt(state, from)?.color !== kingPiece.color) continue;
+      for (const move of pseudoMovesFrom(state, from)) {
+        const next = makeMove(state, move, false);
+        const location = sqEq(from, king) ? move.to : king;
+        const surviving = pieceAt(next, location);
+        if (surviving?.type === "K" && surviving.color === kingPiece.color
+          && surviving.kingId === kingPiece.kingId
+          && !enemyColors(kingPiece.color, next).some((enemy) => isSquareAttacked(next, location, enemy))) return true;
+      }
+    }
+  }
+  return false;
 }
 
 export function allLegalMoves(state: GameState): Move[] {

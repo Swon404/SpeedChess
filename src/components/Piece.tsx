@@ -79,10 +79,20 @@ interface Props {
   set: PieceSet;
   rotate?: boolean;
   customPieceDef?: CustomPieceDef;
+  medusa?: boolean;
 }
 
-export function Piece({ color, type, set, rotate = false, customPieceDef }: Props) {
+export function Piece({ color, type, set, rotate = false, customPieceDef, medusa = false }: Props) {
   const faceClass = rotate ? "piece-face-180" : "";
+  if (medusa) {
+    return (
+      <svg className={`medusa-piece piece-${color} ${faceClass}`} viewBox="0 0 48 48" role="img" aria-label={`${color === "w" ? "White" : "Black"} Medusa`}>
+        <path d="M12 17 C2 14 4 5 10 8 M17 12 C9 2 17 1 20 7 M28 7 C31 1 39 2 35 12 M36 17 C46 14 44 5 38 8" fill="none" stroke="#52b788" strokeWidth="4" strokeLinecap="round" />
+        <path d="M9 42 Q9 34 17 32 L17 28 Q11 23 14 13 Q24 6 34 13 Q37 23 31 28 L31 32 Q39 34 39 42 Z" fill={color === "w" ? "#f8fafc" : "#374151"} stroke={color === "w" ? "#334155" : "#e2e8f0"} strokeWidth="2" />
+        <path d="M18 19h4 M26 19h4 M20 26 Q24 29 28 26" fill="none" stroke={color === "w" ? "#334155" : "#f8fafc"} strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
   if (type === "X1") {
     return (
       <span className={`piece-custom piece-${color} ${faceClass}`}>

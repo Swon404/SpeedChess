@@ -1,7 +1,21 @@
 import { type RatedMoveEntry, useGame } from "../GameContext";
 
 export function MoveList() {
-  const { ratedMoves, players } = useGame();
+  const { ratedMoves, players, mode, state } = useGame();
+  if (mode.kind === "four-player") {
+    const names = { w: players.w, b: players.b, r: players.r ?? "Red", u: players.u ?? "Blue" };
+    const colors = { w: "White", b: "Black", r: "Red", u: "Blue" };
+    return (
+      <div className="movelist">
+        <h3>Moves</h3>
+        <ol className="four-player-moves">
+          {state.history.map((move, index) => (
+            <li key={index}><span>{index + 1}.</span><strong>{colors[move.color]} ({names[move.color]})</strong><span>{move.san ?? "—"}</span></li>
+          ))}
+        </ol>
+      </div>
+    );
+  }
   const rows: Array<{ n: number; w: RatedMoveEntry | null; b: RatedMoveEntry | null }> = [];
   for (let i = 0; i < ratedMoves.length; i += 2) {
     rows.push({
