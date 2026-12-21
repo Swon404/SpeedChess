@@ -1,12 +1,11 @@
-import { CSSProperties, useLayoutEffect, useMemo, useState } from "react";
+import { CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { boardHeight, boardWidth, isLavaSquare, isRemovedSquare, isStoneSquare, Move, Piece as PieceT, Square, squareName, waterAt, type Color } from "../engine/board";
-import { allLegalMoves, checkedKings } from "../engine/rules";
-import { playSound } from "../engine/sound";
-import { useGame } from "../GameContext";
+import { capturedSquareForMove, checkedKings, threatenedPieceSquares } from "../engine/rules";
+import { isLocalTwoPlayerMode, useGame } from "../GameContext";
 import { customPieceDefFor } from "../engine/board";
 import { Piece } from "./Piece";
 import { pieceTourVisitedSquares } from "../engine/speedrun";
-import { slideDurationMs } from "../engine/animation";
+import { CAPTURE_EXPLOSION_MS, slideDurationMs } from "../engine/animation";
 
 function isLegalTarget(legal: Move[], sq: Square): Move | undefined {
   return legal.find((m) => m.to.file === sq.file && m.to.rank === sq.rank);
@@ -18,6 +17,7 @@ function squareKey(sq: Square): string {
 
 interface Props {
   flipped?: boolean;
+  puzzleView?: boolean;
 }
 
 interface PendingPromo {
@@ -26,7 +26,18 @@ interface PendingPromo {
   color: Color;
 }
 
-export function Board({ flipped = false }: Props) {
+function CaptureBoom() {
+  return (
+    <span className="boom" aria-hidden="true">
+      <span className="boom-core">💥</span>
+      {["✨", "⭐", "💫", "🔥", "✨", "⭐"].map((particle, index) => (
+        <span key={index} className={`boom-bit b${index + 1}`}>{particle}</span>
+      ))}
+    </span>
+  );
+}
+
+export function Board({ flipped: requestedFlip = false, puzzleView = false }: Props) {
   const {
     state,
     gameHistory = [],
@@ -43,6 +54,8 @@ export function Board({ flipped = false }: Props) {
     clearMoveFeedback,
     queenChaseTarget
   } = useGame();
+  const localTwoPlayer = !puzzleView && isLocalTwoPlayerMode(mode);
+  const flipped = puzzleView ? requestedFlip : localTwoPlayer && store.settings.autoFlip && requestedFlip;
   const theme = store.settings.theme;
   const pieceSet = store.settings.pieceSet;
   const animationSpeed = store.settings.animationSpeed;
@@ -84,6 +97,10 @@ export function Board({ flipped = false }: Props) {
   };
 
   const lastMove = state.history[state.history.length - 1];
+  const previousAnimation = useRef({ move: lastMove, length: state.history.length, nonce: lastMoveReplayNonce });
+  const capturedSquare = lastMove ? capturedSquareForMove(lastMove) : null;
+  const capturedPiece = capturedSquare && gameHistory[gameHistory.length - 2]?.board[capturedSquare.rank]?.[capturedSquare.file];
+  const ratedMove = moveFeedback && store.settings.showMoveRatingPopup ? state.history[moveFeedback.moveNumber - 1] : undefined;
   // Include replay nonce so "Replay" re-mounts animated pieces and restarts keyframes.
   const moveAnimIndex = state.history.length + lastMoveReplayNonce;
   const checkedKingSquares = state.variant !== "antichess"
@@ -120,25 +137,9 @@ export function Board({ flipped = false }: Props) {
   }
   const wPortals = state.portals?.w ?? [];
   const bPortals = state.portals?.b ?? [];
-  const rotateBlackForFixedBoard =
-    mode.kind === "two-player" &&
-    !store.settings.autoFlip &&
-    store.settings.rotateBlackPiecesFixedBoard;
+  const rotateBlackForFixedBoard = localTwoPlayer && !store.settings.autoFlip && store.settings.rotateBlackPiecesFixedBoard;
   const showThreats = store.settings.showThreats;
-  const legalCaptureTargets = useMemo(() => {
-    if (!showThreats || state.variant === "four-player") return { w: new Set<string>(), b: new Set<string>() };
-    const whiteTargets = new Set(
-      allLegalMoves({ ...state, turn: "w" })
-        .filter((move) => Boolean(move.captured))
-        .map((move) => squareKey(move.to))
-    );
-    const blackTargets = new Set(
-      allLegalMoves({ ...state, turn: "b" })
-        .filter((move) => Boolean(move.captured))
-        .map((move) => squareKey(move.to))
-    );
-    return { w: whiteTargets, b: blackTargets };
-  }, [state, showThreats]);
+  const threats = useMemo(() => showThreats ? threatenedPieceSquares(state) : new Set<string>(), [state, showThreats]);
   const knightTourVisited = useMemo(
     () => mode.kind === "speedrun"
       ? mode.category.kind === "knight-tour"
@@ -152,9 +153,13 @@ export function Board({ flipped = false }: Props) {
 
   useLayoutEffect(() => {
     const current = state.history[state.history.length - 1];
+    const previous = previousAnimation.current;
+    const replayed = previous.nonce !== lastMoveReplayNonce;
+    previousAnimation.current = { move: current, length: state.history.length, nonce: lastMoveReplayNonce };
     setShowCaptureBoom(false);
 
-    if (!current || current.from.file < 0 || current.to.file < 0) {
+    if (!current || current.from.file < 0 || current.to.file < 0 ||
+      (!replayed && (current === previous.move || state.history.length <= previous.length))) {
       setIsAnimatingLastMove(false);
       return;
     }
@@ -163,7 +168,7 @@ export function Board({ flipped = false }: Props) {
       typeof window !== "undefined" &&
       window.matchMedia("(max-width: 640px)").matches;
     const instantMovement =
-      mode.kind === "speedrun" || store.settings.timerSeconds > 0;
+      mode.kind === "speedrun" || (mode.kind !== "santa" && store.settings.timerSeconds > 0);
     const durationMs = instantMovement
       ? 0
       : slideDurationMs(animationSpeed, isMobile);
@@ -172,8 +177,7 @@ export function Board({ flipped = false }: Props) {
       setIsAnimatingLastMove(false);
       if (current.captured && store.settings.explodeOnCapture) {
         setShowCaptureBoom(true);
-        playSound("boom", store.settings.sound);
-        const boomId = window.setTimeout(() => setShowCaptureBoom(false), 620);
+        const boomId = window.setTimeout(() => setShowCaptureBoom(false), CAPTURE_EXPLOSION_MS);
         return () => window.clearTimeout(boomId);
       }
       return;
@@ -185,8 +189,7 @@ export function Board({ flipped = false }: Props) {
       setIsAnimatingLastMove(false);
       if (current.captured && store.settings.explodeOnCapture) {
         setShowCaptureBoom(true);
-        playSound("boom", store.settings.sound);
-        boomId = window.setTimeout(() => setShowCaptureBoom(false), 620);
+        boomId = window.setTimeout(() => setShowCaptureBoom(false), CAPTURE_EXPLOSION_MS);
       }
     }, durationMs);
 
@@ -195,7 +198,7 @@ export function Board({ flipped = false }: Props) {
       if (boomId !== undefined) window.clearTimeout(boomId);
     };
   }, [
-    state.history.length,
+    state.history,
     lastMoveReplayNonce,
     animationSpeed,
     store.settings.explodeOnCapture,
@@ -220,6 +223,8 @@ export function Board({ flipped = false }: Props) {
               const sq: Square = { file: f, rank: r };
               const piece: PieceT | null = state.board[r][f];
               const missingKing = missingKings.find(({ square }) => square.file === f && square.rank === r);
+              const capturedHere = capturedSquare?.file === f && capturedSquare.rank === r;
+              const explodeHere = capturedHere && showCaptureBoom && store.settings.explodeOnCapture;
               if (state.activeSquares && !state.activeSquares[r]?.[f]) {
                 return <div key={f} className="square board-shape-hole" aria-hidden="true" />;
               }
@@ -231,6 +236,7 @@ export function Board({ flipped = false }: Props) {
                       <span className="stone-piece"><Piece color={stonePiece.color} type={stonePiece.type} set={pieceSet} medusa={stonePiece.medusa} /></span>
                     ) : <span aria-hidden="true">🪨</span>}
                     {missingKing && <span className="missing-king" aria-label={`${missingKing.color} king last seen here`}>♔</span>}
+                    {explodeHere && <CaptureBoom key={`boom-${moveAnimIndex}`} />}
                   </div>
                 );
               }
@@ -256,11 +262,7 @@ export function Board({ flipped = false }: Props) {
               const isKnightVisited = knightTourVisited?.has(`${f},${r}`);
               const isPortalW = wPortals.some((p) => p.file === f && p.rank === r);
               const isPortalB = bPortals.some((p) => p.file === f && p.rank === r);
-              const isThreatened =
-                !!piece &&
-                state.variant !== "four-player" &&
-                store.settings.showThreats &&
-                legalCaptureTargets[piece.color === "w" ? "b" : "w"].has(squareKey(sq));
+              const isThreatened = !!piece && showThreats && threats.has(squareKey(sq));
               const slideEnd = lastMove?.portalTo ?? lastMove?.to;
               const isSlideDestination =
                 !!slideEnd && slideEnd.file === f && slideEnd.rank === r;
@@ -270,6 +272,7 @@ export function Board({ flipped = false }: Props) {
                 "square",
                 isLight ? "light" : "dark",
                 lava ? "board-lava-square" : "",
+                isThreatened ? "threatened-piece" : "",
                 isSelected ? "selected" : "",
                 legal && !isTeleportTarget ? (piece ? "legal-capture" : "legal-move") : "",
                 isTeleportTarget ? "legal-teleport" : "",
@@ -303,21 +306,14 @@ export function Board({ flipped = false }: Props) {
                 };
                 slideKey = `slide-${moveAnimIndex}`;
               }
-              const capturedColor =
-                state.variant === "four-player"
-                  ? null
-                  : lastMove?.color === "w" ? "b" : "w";
-              const showCapturedGhost =
-                isLastTo &&
-                isAnimatingLastMove &&
-                !!lastMove?.captured &&
-                !lastMove?.isEnPassant;
+              const capturedColor = capturedPiece?.color ?? (state.variant === "four-player" ? null : lastMove?.color === "w" ? "b" : "w");
+              const showCapturedGhost = capturedHere && isAnimatingLastMove && !!lastMove?.captured;
 
               return (
                 <button
                   key={f}
                   className={classes}
-                  aria-label={`${squareName(sq)}${lava ? " lava" : ""}`}
+                  aria-label={`${squareName(sq)}${lava ? " lava" : ""}${isThreatened ? " threatened" : ""}`}
                   onClick={() => onSquareClick(sq)}
                 >
                   {lava && <span aria-hidden="true">🔥</span>}
@@ -342,7 +338,7 @@ export function Board({ flipped = false }: Props) {
                         type={lastMove.captured}
                         set={pieceSet}
                         rotate={rotateBlackForFixedBoard && capturedColor === "b"}
-                        customPieceDef={undefined}
+                        customPieceDef={customPieceDefFor(state, capturedPiece)}
                       />
                     </span>
                   )}
@@ -376,18 +372,8 @@ export function Board({ flipped = false }: Props) {
                       )}
                     </span>
                   )}
-                  {isLastTo && showCaptureBoom && lastMove?.captured && !lastMove?.isEnPassant && (
-                    <span key={`boom-${moveAnimIndex}`} className="boom" aria-hidden="true">
-                      <span className="boom-core">💥</span>
-                      <span className="boom-bit b1">✨</span>
-                      <span className="boom-bit b2">⭐</span>
-                      <span className="boom-bit b3">💫</span>
-                      <span className="boom-bit b4">🔥</span>
-                      <span className="boom-bit b5">✨</span>
-                      <span className="boom-bit b6">⭐</span>
-                    </span>
-                  )}
-                  {isLastTo && moveFeedback && (
+                  {explodeHere && <CaptureBoom key={`boom-${moveAnimIndex}`} />}
+                  {ratedMove && moveFeedback && ratedMove.to.file === f && ratedMove.to.rank === r && (
                     <span className={`move-rating-badge grade-${moveFeedback.grade}`} aria-hidden="true">
                       {moveFeedback.emoji}
                     </span>

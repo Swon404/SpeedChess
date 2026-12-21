@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { summarizeMoveGrades } from "../engine/performance";
-import { useGame } from "../GameContext";
+import { describeGameOutcome, useGame } from "../GameContext";
 import { speedrunCategoryLabel } from "../engine/speedrun";
-import type { Color } from "../engine/board";
 
 export function GameOverModal() {
   const {
@@ -18,65 +17,8 @@ export function GameOverModal() {
     setDismissed(false);
   }, [result.kind, state.history.length === 0]);
 
-  if (result.kind === "ongoing") return null;
-
-  const playerName = (color: Color): string =>
-    color === "w" ? players.w
-      : color === "b" ? players.b
-        : color === "r" ? players.r ?? "Red"
-          : players.u ?? "Blue";
-
-  let title = "";
-  let subtitle = "";
-  let emoji = "";
-
-  if (result.kind === "speedrun-complete") {
-    title = "Speedrun complete!";
-    subtitle = "Your completed run has been added to the leaderboard.";
-    emoji = "🏁";
-  } else if (result.kind === "speedrun-failed") {
-    title = mode.kind === "speedrun" && mode.category.kind === "pawn-army"
-      ? "DNF"
-      : "Run ended";
-    subtitle = mode.kind === "speedrun" && mode.category.kind === "pawn-army"
-      ? "The defender captured your last pawn. This attempt was not added to the leaderboard."
-      : "This attempt was not added to the leaderboard.";
-    emoji = "↺";
-  } else if (mode.kind === "santa" && result.kind === "checkmate") {
-    title = result.winner === "w" ? "You outsmarted Santa!" : "Santa wins!";
-    subtitle = result.winner === "w" ? "Santa checkmated you. You lost the chess game and won Santa Chess!" : "You checkmated Santa. He wins Santa Chess!";
-    emoji = "🎅";
-  } else if (result.kind === "checkmate" || result.kind === "timeout") {
-    const winnerName = playerName(result.winner);
-    const loserName = result.winner === "w" ? players.b : players.w;
-    title = result.kind === "checkmate" ? "Checkmate!" : "Time's up!";
-    subtitle = result.kind === "checkmate"
-      ? mode.kind === "four-player" ? `${winnerName} is the last player remaining.` : `${winnerName} wins against ${loserName}.`
-      : `${loserName} ran out of time while in check. ${winnerName} wins.`;
-    emoji = "🏆";
-  } else if (result.kind === "antichess") {
-    const winnerName = playerName(result.winner);
-    title = "Antichess complete!";
-    subtitle = `${winnerName} wins by giving away every piece or becoming unable to move.`;
-    emoji = "🏁";
-  } else if (result.kind === "stalemate") {
-    title = "Stalemate";
-    subtitle = "No legal moves — it's a draw.";
-    emoji = "🤝";
-  } else if (result.kind === "fifty-move") {
-    title = "Draw";
-    subtitle = "50 moves without a capture or pawn move.";
-    emoji = "🤝";
-  } else if (result.kind === "threefold") {
-    title = "Draw";
-    subtitle = "Same position reached three times.";
-    emoji = "🤝";
-  } else if (result.kind === "insufficient") {
-    title = "Draw";
-    subtitle = "Not enough pieces left to checkmate.";
-    emoji = "🤝";
-  }
-
+  const outcome = describeGameOutcome(mode, result, players);
+  if (!outcome) return null;
   const showRatings = mode.kind !== "speedrun" && mode.kind !== "santa" && mode.kind !== "extreme";
   const performanceCards = showRatings
     ? [gamePerformance.w, gamePerformance.b].filter((entry) => !!entry)
@@ -88,20 +30,21 @@ export function GameOverModal() {
   return (
     <>
       {dismissed ? (
-        <button className="review-reopen" onClick={() => setDismissed(false)}>
-          {emoji} Show result
+        <button className={`review-reopen result-${outcome.tone}`} onClick={() => setDismissed(false)}>
+          {outcome.emoji} {outcome.title} - Show result
         </button>
       ) : (
-        <div className="modal-overlay" role="dialog" aria-modal="true">
-          <div className="modal game-over">
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="game-over-title" aria-describedby="game-over-detail">
+          <div className={`modal game-over result-${outcome.tone}`}>
             <button
               className="modal-close"
               aria-label="Close and review board"
               onClick={() => setDismissed(true)}
             >✕</button>
-            <div className="game-over-emoji">{emoji}</div>
-            <h2>{title}</h2>
-            <p>{subtitle}</p>
+            <div className="game-over-emoji" aria-hidden="true">{outcome.emoji}</div>
+            <h2 id="game-over-title">{outcome.title}</h2>
+            {outcome.reason && <div className="game-over-reason">{outcome.reason}</div>}
+            <p id="game-over-detail">{outcome.detail}</p>
             {result.kind === "speedrun-complete" && mode.kind === "speedrun" ? (
               <div className="game-performance-card game-performance-card-overall">
                 <div className="game-performance-head">

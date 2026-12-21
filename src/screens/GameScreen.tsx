@@ -5,11 +5,11 @@ import { Clock } from "../components/Clock";
 import { Controls } from "../components/Controls";
 import { GameOverModal } from "../components/GameOverModal";
 import { MoveList } from "../components/MoveList";
-import { useGame } from "../GameContext";
+import { describeGameOutcome, isLocalTwoPlayerMode, useGame } from "../GameContext";
 import { pieceTourVisitedSquares } from "../engine/speedrun";
 import { squareName } from "../engine/board";
 import { inCheck } from "../engine/rules";
-import { slideDurationMs } from "../engine/animation";
+import { CAPTURE_EXPLOSION_MS, slideDurationMs } from "../engine/animation";
 
 function formatElapsed(milliseconds: number): string {
   const centiseconds = Math.floor(milliseconds / 10) % 100;
@@ -32,7 +32,8 @@ export function GameScreen() {
     moveFeedback, timeLeft, result, speedrunElapsedMs, speedrunStarted,
     queenChaseHits, queenChaseRemainingMs, queenChaseTarget, players, isBotThinking
   } = useGame();
-  const shouldAutoFlip = mode.kind === "two-player" && store.settings.autoFlip;
+  const outcome = describeGameOutcome(mode, result, players);
+  const shouldAutoFlip = isLocalTwoPlayerMode(mode) && store.settings.autoFlip;
   const targetFlipped = shouldAutoFlip && state.turn === "b";
   const [flipped, setFlipped] = useState(targetFlipped);
   const prevHistLenRef = useRef(state.history.length);
@@ -94,7 +95,7 @@ export function GameScreen() {
       : mode.category.kind === "knight-tour" || mode.category.kind === "piece-tour"
       ? `${pieceTourVisitedSquares(state, mode.category.kind === "piece-tour" ? mode.category.piece : "N").size} / 64 squares visited. ${speedrunStarted ? "Run in progress." : "Make the first move to start the clock."}`
       : `${speedrunStarted ? "Run in progress." : "Make the first move to start the clock."}`
-    : moveFeedback
+    : moveFeedback && store.settings.showMoveRatingPopup
     ? `${moveFeedback.playerName}: ${moveFeedback.label} · ${moveFeedback.score}/100`
     : mode.kind === "portal"
       ? "Portal Chess uses the in-house coach for move feedback."
@@ -128,9 +129,8 @@ export function GameScreen() {
     const isMobile =
       typeof window !== "undefined" &&
       window.matchMedia("(max-width: 640px)").matches;
-    const delayMs = store.settings.timerSeconds > 0
-      ? 0
-      : slideDurationMs(store.settings.animationSpeed, isMobile) + 40;
+    const slideMs = store.settings.timerSeconds > 0 ? 0 : slideDurationMs(store.settings.animationSpeed, isMobile) + 40;
+    const delayMs = slideMs + (lastMove?.captured && store.settings.explodeOnCapture ? CAPTURE_EXPLOSION_MS : 0);
     const id = window.setTimeout(() => setFlipped(targetFlipped), delayMs);
     return () => window.clearTimeout(id);
   }, [
@@ -139,7 +139,8 @@ export function GameScreen() {
     state.history,
     state.history.length,
     store.settings.animationSpeed,
-    store.settings.timerSeconds
+    store.settings.timerSeconds,
+    store.settings.explodeOnCapture
   ]);
 
   return (
@@ -158,10 +159,10 @@ export function GameScreen() {
           {isBotThinking ? " is thinking" : " to move"}
         </div>
       )}
-      <div className="game-status-line" role="status" aria-live="polite">
-        <strong>{coachLabel}</strong>
+      <div className={`game-status-line${outcome ? ` result-banner result-${outcome.tone}` : ""}`} role="status" aria-live="polite">
+        <strong>{outcome?.title ?? coachLabel}</strong>
         <span>
-          {mode.kind === "speedrun"
+          {outcome ? [outcome.reason, outcome.detail].filter(Boolean).join(" - ") : mode.kind === "speedrun"
             && mode.category.kind === "queen-chase"
             && queenChaseTarget
             ? `Target: ${squareName(queenChaseTarget)} · ${statusDetail}`
@@ -169,7 +170,7 @@ export function GameScreen() {
         </span>
       </div>
       <div className="board-wrap">
-        <Board flipped={flipped} />
+        <Board flipped={shouldAutoFlip && flipped} />
         {mode.kind === "speedrun"
           && mode.category.kind === "queen-chase"
           && queenChaseTarget && (

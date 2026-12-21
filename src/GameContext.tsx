@@ -23,7 +23,7 @@ import {
 } from "./engine/speedrun";
 import { toSAN } from "./engine/notation";
 import { chooseBotMove } from "./engine/bot";
-import { slideDurationMs } from "./engine/animation";
+import { CAPTURE_EXPLOSION_MS, slideDurationMs } from "./engine/animation";
 import {
   evaluateMoveFeedback,
   evaluateMoveFeedbackWithEngine,
@@ -31,7 +31,7 @@ import {
   type MoveFeedback,
   summarizeMoveGrades
 } from "./engine/performance";
-import { playSound } from "./engine/sound";
+import { playSound, unlockSound } from "./engine/sound";
 import {
   load, Profile, recordResult, saveActiveGame, SavedBoardLayout, SavedCustomGame, Settings, Store, updateSettings,
   createProfile, deleteProfile, renameProfile,
@@ -100,6 +100,7 @@ interface PlayerGamePerformance extends GamePerformanceSummary {
 }
 
 interface NewGameOptions {
+  replaceConfirmed?: boolean;
   timerSeconds?: number;
   boardLayout?: SavedBoardLayout | null;
   customGame?: SavedCustomGame | null;
@@ -208,12 +209,16 @@ function botLevelOf(m: Mode): number | null {
   return null;
 }
 
+export function isLocalTwoPlayerMode(mode: Mode): boolean {
+  return mode.kind === "two-player" || ("opponent" in mode && mode.opponent === "two-player");
+}
+
 function botLevelForColor(mode: Mode, color: Color): number | null {
   if (mode.kind === "four-player") return mode.bots?.[color] ?? null;
   return color === "b" ? botLevelOf(mode) : null;
 }
 
-function triggerHaptics(enabled: boolean, pattern: number | number[]) {
+export function triggerHaptics(enabled: boolean, pattern: number | number[]) {
   if (!enabled || typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
   try {
     navigator.vibrate(pattern);
@@ -339,13 +344,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [syncMoveGradesFromCache]);
 
   const publishMoveFeedback = useCallback((feedback: MoveFeedback, color: Color, moveNumber: number, playerName: string) => {
-    setGamePerformance(blankGamePerformance());
+    if (!storeRef.current.settings.showMoveRatingPopup) return;
+    if (moveFeedbackTimeoutRef.current !== null) window.clearTimeout(moveFeedbackTimeoutRef.current);
     setMoveFeedback({
       ...feedback,
       color,
       moveNumber,
       playerName
     });
+    moveFeedbackTimeoutRef.current = window.setTimeout(() => {
+      setMoveFeedback(null);
+      moveFeedbackTimeoutRef.current = null;
+    }, 4500);
   }, []);
 
   useEffect(() => () => {
@@ -478,6 +488,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // Clear hint whenever the position changes.
   useEffect(() => { setHint(null); }, [state.history.length]);
 
+  // Browsers require a user gesture before Web Audio can play.
+  useEffect(() => {
+    if (!store.settings.sound) return;
+    const unlock = () => unlockSound(storeRef.current.settings.sound);
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("pointerup", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("pointerup", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+  }, [store.settings.sound]);
+
   // Sound effects for moves and game end.
   const soundedLenRef = useRef<number>(state.history.length);
   useEffect(() => {
@@ -485,15 +509,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (state.history.length > soundedLenRef.current) {
       const lastMove = state.history[state.history.length - 1];
       const isCheck = result.kind === "ongoing" && isInCheckNow(state);
-      if (result.kind === "checkmate" || result.kind === "timeout") {
-        // win/loss from the active profile's perspective (white) when vs bot
-        const playerIsWhite = botLevelOf(mode) !== null;
-        const winnerIsPlayer = playerIsWhite && result.winner === "w";
+      const outcome = describeGameOutcome(mode, result, players);
+      if (lastMove?.captured && store.settings.explodeOnCapture) playSound("boom");
+      if (outcome) {
         queuedMoveSoundRef.current = null;
-        playSound(winnerIsPlayer ? "win" : (botLevelOf(mode) !== null ? "loss" : "win"));
-      } else if (result.kind !== "ongoing") {
-        queuedMoveSoundRef.current = null;
-        playSound("draw");
+        playSound(outcome.tone);
       } else if (queuedMoveSoundRef.current && lastMove) {
         playSound(queuedMoveSoundRef.current);
         queuedMoveSoundRef.current = null;
@@ -508,7 +528,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
     }
     soundedLenRef.current = state.history.length;
-  }, [state, result, mode, store.settings.sound, store.settings.explodeOnCapture]);
+  }, [state, result, mode, players, store.settings.sound, store.settings.explodeOnCapture]);
 
   const hapticsLenRef = useRef<number>(state.history.length);
   useEffect(() => {
@@ -672,12 +692,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
       && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const allBots = mode.kind === "four-player"
       && (["w", "u", "b", "r"] as const).every((color) => mode.bots?.[color] !== undefined);
-    if (showLavaReturn || allBots) {
+    const showCaptureExplosion = mode.kind !== "speedrun" && lastMove?.captured && storeRef.current.settings.explodeOnCapture;
+    if (showLavaReturn || allBots || showCaptureExplosion) {
       const isMobile = window.matchMedia("(max-width: 640px)").matches;
+      const slideMs = slideDurationMs(storeRef.current.settings.animationSpeed, isMobile);
+      const animationMs = storeRef.current.settings.timerSeconds > 0 && mode.kind !== "santa" ? 0 : slideMs;
+      const delay = Math.max(allBots ? 500 : 0, showLavaReturn ? slideMs : 0, showCaptureExplosion ? animationMs + CAPTURE_EXPLOSION_MS : 0);
       startTimer = window.setTimeout(() => {
         startTimer = undefined;
         void startBot();
-      }, allBots ? Math.max(500, slideDurationMs(storeRef.current.settings.animationSpeed, isMobile)) : slideDurationMs(storeRef.current.settings.animationSpeed, isMobile));
+      }, delay);
     } else {
       void startBot();
     }
@@ -834,7 +858,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const moveIndex = state.history.length;
     const san = toSAN(state, move);
     const shouldRateMove =
-      mode.kind !== "speedrun" && mode.kind !== "antichess" && mode.kind !== "extreme" && mode.kind !== "santa" && mode.kind !== "four-player" && isHumanControlledColor(mode, mover);
+      mode.kind !== "speedrun" && isHumanControlledColor(mode, mover);
     if (shouldRateMove) {
       updateRatedMoveCache(moveIndex, pendingRatedMove(move, moveIndex + 1, san), moveIndex + 1);
     }
@@ -844,16 +868,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
       window.setTimeout(() => {
         const liveMove = stateRef.current.history[moveIndex];
         if (!liveMove || !sameMove(liveMove, move)) return;
-        const feedback = evaluateMoveFeedback(state, move);
+        const feedback = evaluateMoveFeedback(state, move, mode.kind === "santa");
         updateRatedMoveCache(moveIndex, {
           ...feedback,
           color: mover,
           moveNumber: moveIndex + 1,
           san
         }, stateRef.current.history.length);
-        publishMoveFeedback(feedback, mover, moveIndex + 1, mover === "w" ? players.w : players.b);
-        if (feedback.sound) playSound(feedback.sound, storeRef.current.settings.sound);
-        if (!state.portals && !state.variant && !state.activeSquares) {
+        publishMoveFeedback(feedback, mover, moveIndex + 1, players[mover] ?? mover);
+        if (feedback.sound && storeRef.current.settings.showMoveRatingPopup) playSound(feedback.sound, storeRef.current.settings.sound);
+        if (mode.kind !== "santa" && !state.portals && !state.variant && !state.activeSquares && !state.customPiece && !state.customPieces) {
           void evaluateMoveFeedbackWithEngine(state, move).then((engineFeedback) => {
             const currentMove = stateRef.current.history[moveIndex];
             if (!currentMove || !sameMove(currentMove, move)) return;
@@ -863,14 +887,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
               moveNumber: moveIndex + 1,
               san
             }, stateRef.current.history.length);
-            setGamePerformance(blankGamePerformance());
             setMoveFeedback((current) => {
               if (!current || current.color !== mover || current.moveNumber !== moveIndex + 1) return current;
               return {
                 ...engineFeedback,
                 color: mover,
                 moveNumber: moveIndex + 1,
-                playerName: mover === "w" ? players.w : players.b
+                playerName: players[mover] ?? mover
               };
             });
           }).catch(() => {
@@ -931,10 +954,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
     }
     if (
+      !opts?.replaceConfirmed &&
       result.kind === "ongoing" &&
       state.history.length > 0 &&
       typeof window !== "undefined" &&
-      !window.confirm("Start a new game? Your current game will be replaced.")
+      !window.confirm("Start a new game? Your current game will be replaced. Cancel to keep your current game.")
     ) {
       return false;
     }
@@ -1097,7 +1121,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     })();
   }, [state, mode.kind]);
   const clearHint = useCallback(() => setHint(null), []);
-  const clearMoveFeedback = useCallback(() => setMoveFeedback(null), []);
+  const clearMoveFeedback = useCallback(() => {
+    if (moveFeedbackTimeoutRef.current !== null) window.clearTimeout(moveFeedbackTimeoutRef.current);
+    moveFeedbackTimeoutRef.current = null;
+    setMoveFeedback(null);
+  }, []);
 
   const setActiveProfile = useCallback((id: string | null) => {
     const updated = cloneStore(storeRef.current);
@@ -1136,7 +1164,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     // after this (e.g. New Game screen's Start button: updateSetting → newGame)
     // sees the freshest settings.
     storeRef.current = updated;
-  }, []);
+    if (key === "showMoveRatingPopup" && !value) clearMoveFeedback();
+  }, [clearMoveFeedback]);
 
   const recordPuzzleSolved = useCallback((puzzleId: string) => {
     if (!activeProfile) return;
@@ -1172,7 +1201,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 }
 
 function isInCheckNow(s: GameState): boolean {
-  return inCheck(s, s.turn);
+  return s.variant !== "antichess" && inCheck(s, s.turn);
 }
 
 function cloneStore(s: Store): Store {
@@ -1209,6 +1238,61 @@ function isHumanControlledColor(mode: Mode, color: Color): boolean {
     return color === "w";
   }
   return true;
+}
+
+export function describeGameOutcome(mode: Mode, result: GameCtx["result"], players: Players) {
+  if (result.kind === "ongoing") return null;
+  if (result.kind === "speedrun-complete") {
+    return { tone: "win", title: "Speedrun complete!", reason: "", detail: "Your completed run has been added to the leaderboard.", emoji: "🏁" } as const;
+  }
+  if (result.kind === "speedrun-failed") {
+    const pawnArmy = mode.kind === "speedrun" && mode.category.kind === "pawn-army";
+    return {
+      tone: "loss", title: pawnArmy ? "DNF" : "Run ended", reason: "",
+      detail: pawnArmy ? "The defender captured your last pawn. This attempt was not added to the leaderboard."
+        : "This attempt was not added to the leaderboard.", emoji: "↺"
+    } as const;
+  }
+  if (result.kind === "checkmate" || result.kind === "timeout" || result.kind === "antichess") {
+    const colors: Color[] = mode.kind === "four-player" ? ["w", "b", "r", "u"] : ["w", "b"];
+    const humanColors = colors.filter((color) => isHumanControlledColor(mode, color));
+    const perspective = humanColors.length === 1 ? humanColors[0] : null;
+    const colorNames = { w: "White", b: "Black", r: "Red", u: "Blue" };
+    const name = (color: Color) => players[color] || colorNames[color];
+    const winner = result.winner;
+    const loser = winner === "w" ? "b" : "w";
+    const tone = perspective !== null && perspective !== winner ? "loss" : "win";
+    const winnerLabel = colors.some((color) => color !== winner && name(color) === name(winner))
+      ? colorNames[winner] : name(winner);
+    const title = perspective === null ? `${winnerLabel} wins!` : tone === "win" ? "You win!" : "You lose!";
+    let reason: string;
+    let detail: string;
+    if (result.kind === "checkmate") {
+      reason = "Checkmate";
+      if (mode.kind === "santa") {
+        detail = winner === "w" ? "Santa checkmated you, so you win Santa Chess!" : "You checkmated Santa, so he wins Santa Chess.";
+      } else if (mode.kind === "four-player") {
+        detail = `${name(winner)} (${colorNames[winner]}) is the last player remaining.`;
+      } else {
+        detail = perspective === null ? `${name(winner)} (${colorNames[winner]}) checkmated ${name(loser)} (${colorNames[loser]}).`
+          : tone === "win" ? `You checkmated ${name(loser)}.` : `${name(winner)} checkmated you.`;
+      }
+    } else if (result.kind === "timeout") {
+      reason = "Time's up";
+      detail = perspective === loser ? "You ran out of time while in check." : `${name(loser)} ran out of time while in check.`;
+    } else {
+      reason = "Antichess complete";
+      detail = `${perspective === winner ? "You win" : `${name(winner)} wins`} by giving away every piece or becoming unable to move.`;
+    }
+    return { tone, title, reason, detail, emoji: tone === "win" ? "🏆" : "♚" } as const;
+  }
+  const draws = {
+    stalemate: { reason: "Stalemate", detail: "No legal moves remain." },
+    "fifty-move": { reason: "50-move rule", detail: "50 moves without a capture or pawn move." },
+    threefold: { reason: "Threefold repetition", detail: "The same position was reached three times." },
+    insufficient: { reason: "Insufficient material", detail: "Not enough pieces remain to checkmate." }
+  };
+  return { tone: "draw", title: "Draw", ...draws[result.kind], emoji: "🤝" } as const;
 }
 
 function blankGamePerformance(): { w: PlayerGamePerformance | null; b: PlayerGamePerformance | null } {

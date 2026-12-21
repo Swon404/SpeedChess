@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { chooseBotMove } from "../bot";
 import { customBoardState, disappearingInitialState, doubleKingInitialState, extremeInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, parseFEN, waterInitialState } from "../board";
-import { allLegalMoves, forfeitMove, gameResult, inCheck, isSquareAttacked, legalMovesFrom, makeMove, santaGameResult } from "../rules";
+import { allLegalMoves, capturedSquareForMove, forfeitMove, gameResult, inCheck, isSquareAttacked, legalMovesFrom, makeMove, santaGameResult, threatenedPieceSquares } from "../rules";
 
 function perft(state: ReturnType<typeof initialState>, depth: number): number {
   if (depth === 0) return 1;
@@ -640,5 +640,28 @@ describe("Custom boards for Santa and Extreme Chess", () => {
     const afterShort = makeMove(state, shortJump);
     expect(legalMovesFrom({ ...afterShort, turn: "w" }, { file: 2, rank: 3 }).map((move) => move.to.rank)).toEqual([4]);
     expect(legalMovesFrom(customBoardState(layout), { file: 2, rank: 2 }).map((move) => move.to.rank)).toEqual([3]);
+  });
+});
+
+
+describe("capture feedback", () => {
+  it("marks the en passant victim and explosion square instead of the empty landing square", () => {
+    const state = parseFEN("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+    const move = legalMovesFrom(state, { file: 4, rank: 4 }).find((candidate) => candidate.isEnPassant)!;
+    expect(capturedSquareForMove(move)).toEqual({ file: 3, rank: 4 });
+    expect(threatenedPieceSquares(state).has("3,4")).toBe(true);
+    expect(threatenedPieceSquares(state).has("3,5")).toBe(false);
+  });
+
+  it("marks legal threats from all four colors", () => {
+    const state = fourPlayerInitialState();
+    state.board = state.board.map((row) => row.map(() => null));
+    state.board[0][6] = { type: "K", color: "w" };
+    state.board[13][6] = { type: "K", color: "b" };
+    state.board[6][0] = { type: "K", color: "u" };
+    state.board[6][13] = { type: "K", color: "r" };
+    state.board[5][5] = { type: "R", color: "u" };
+    state.board[5][7] = { type: "N", color: "r" };
+    expect(threatenedPieceSquares(state).has("7,5")).toBe(true);
   });
 });

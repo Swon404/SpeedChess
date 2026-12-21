@@ -838,6 +838,26 @@ export function allLegalMoves(state: GameState): Move[] {
   return out;
 }
 
+export function capturedSquareForMove(move: Move): Square | null {
+  if (!move.captured) return null;
+  return move.isEnPassant ? { file: move.to.file, rank: move.from.rank } : move.to;
+}
+
+/** Squares containing pieces that an opponent could legally capture. */
+export function threatenedPieceSquares(state: GameState): Set<string> {
+  const threatened = new Set<string>();
+  const colors: Color[] = state.variant === "four-player" ? FOUR_PLAYER_ORDER : ["w", "b"];
+  for (const color of colors) {
+    if (state.eliminatedColors?.includes(color)) continue;
+    const position = { ...state, turn: color, enPassant: color === state.turn ? state.enPassant : null };
+    for (const move of allLegalMoves(position)) {
+      const square = capturedSquareForMove(move);
+      if (square) threatened.add(`${square.file},${square.rank}`);
+    }
+  }
+  return threatened;
+}
+
 export type GameResult =
   | { kind: "ongoing" }
   | { kind: "checkmate"; winner: Color }

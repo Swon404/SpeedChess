@@ -8,7 +8,8 @@ import { deleteCustomGame, loadNewGameSetup, saveNewGameSetup, type NewGameKind,
 export function NewGameScreen() {
   const nav = useNavigate();
   const location = useLocation();
-  const { newGame, store, updateSetting, addProfile, setActiveProfile, activeProfile } = useGame();
+  const { newGame, store, updateSetting, addProfile, setActiveProfile, activeProfile, hasCurrentGame, result, state } = useGame();
+  const [confirmReplace, setConfirmReplace] = useState(false);
 
   const [savedSetup] = useState(loadNewGameSetup);
   const incoming = location.state as { customGame?: SavedCustomGame | null; modeKind?: "santa" | "extreme" } | null;
@@ -81,6 +82,22 @@ export function NewGameScreen() {
 
   const start = () => {
     if (!timerValid && kind !== "santa") return;
+    if (kind === "custom" && !customGame) {
+      alert("Please design or select a custom game first.");
+      return;
+    }
+    if (hasCurrentGame && result.kind === "ongoing" && state.history.length > 0) {
+      setConfirmReplace(true);
+      return;
+    }
+    startNewGame(false);
+  };
+
+  const startNewGame = (replaceConfirmed: boolean) => {
+    setConfirmReplace(false);
+    const launch = (gameMode: Parameters<typeof newGame>[0], names: Parameters<typeof newGame>[1], options?: Parameters<typeof newGame>[2]) => {
+      if (newGame(gameMode, names, { ...options, replaceConfirmed })) nav("/play");
+    };
     const timerOptions = { timerSeconds: timer };
 
     if (kind !== "santa") updateSetting("timerSeconds", timer);
@@ -94,38 +111,38 @@ export function NewGameScreen() {
 
     if (kind === "two-player") {
       const b = ensureProfile(blackName || "Player 2");
-      newGame({ kind: "two-player" }, { w, b }, timerOptions);
+      launch({ kind: "two-player" }, { w, b }, timerOptions);
     } else if (kind === "bot") {
-      newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
+      launch({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
     } else if (kind === "santa") {
-      if (!newGame({ kind: "santa", level: Math.min(level, 5) }, { w, b: "Santa" }, { customGame })) return;
+      launch({ kind: "santa", level: Math.min(level, 5) }, { w, b: "Santa" }, { customGame });
     } else if (kind === "extreme") {
-      if (!newGame({ kind: "extreme", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, { ...timerOptions, customGame })) return;
+      launch({ kind: "extreme", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, { ...timerOptions, customGame });
     } else if (kind === "antichess") {
-      newGame({ kind: "antichess", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
+      launch({ kind: "antichess", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "double-king") {
-      newGame({ kind: "double-king", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
+      launch({ kind: "double-king", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "medusa") {
-      newGame({ kind: "medusa", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
+      launch({ kind: "medusa", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "lava") {
-      newGame({ kind: "lava", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
+      launch({ kind: "lava", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "water") {
-      newGame({ kind: "water", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
+      launch({ kind: "water", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "disappearing") {
-      newGame({ kind: "disappearing", level, opponent: variantOpponent, passRemovedSquares }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
+      launch({ kind: "disappearing", level, opponent: variantOpponent, passRemovedSquares }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "four-player") {
       const b = fourBots.b ? `Black Bot Lv ${level}` : ensureProfile(blackName || "Black");
       const r = fourBots.r ? `Red Bot Lv ${level}` : ensureProfile(redName || "Red");
       const u = fourBots.u ? `Blue Bot Lv ${level}` : ensureProfile(blueName || "Blue");
       const bots: Partial<Record<Color, number>> = {};
       for (const color of ["w", "u", "b", "r"] as const) if (fourBots[color]) bots[color] = level;
-      newGame({ kind: "four-player", bots }, { w, b, r, u }, timerOptions);
+      launch({ kind: "four-player", bots }, { w, b, r, u }, timerOptions);
     } else if (kind === "portal") {
       if (portalOpponentKind === "two-player") {
         const b = ensureProfile(blackName || "Player 2");
-        newGame({ kind: "portal", opponent: "two-player", creator: portalCreator, portalMax }, { w, b }, timerOptions);
+        launch({ kind: "portal", opponent: "two-player", creator: portalCreator, portalMax }, { w, b }, timerOptions);
       } else {
-        newGame({ kind: "portal", opponent: { kind: "bot", level }, creator: portalCreator, portalMax }, { w, b: `Bot Lv ${level}` }, timerOptions);
+        launch({ kind: "portal", opponent: { kind: "bot", level }, creator: portalCreator, portalMax }, { w, b: `Bot Lv ${level}` }, timerOptions);
       }
     } else {
       // Custom Game mode
@@ -136,20 +153,19 @@ export function NewGameScreen() {
         // No custom piece — start as normal bot/two-player with custom layout
         if (customOpponent === "two-player") {
           const b = ensureProfile(blackName || "Player 2");
-          newGame({ kind: "two-player" }, { w, b }, { customGame, ...timerOptions });
+          launch({ kind: "two-player" }, { w, b }, { customGame, ...timerOptions });
         } else {
-          newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, { customGame, ...timerOptions });
+          launch({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, { customGame, ...timerOptions });
         }
       } else {
         if (customOpponent === "two-player") {
           const b = ensureProfile(blackName || "Player 2");
-          newGame({ kind: "custom", customPiece, opponent: "two-player" }, { w, b }, { customGame, ...timerOptions });
+          launch({ kind: "custom", customPiece, opponent: "two-player" }, { w, b }, { customGame, ...timerOptions });
         } else {
-          newGame({ kind: "custom", customPiece, opponent: { kind: "bot", level } }, { w, b: `Bot Lv ${level}` }, { customGame, ...timerOptions });
+          launch({ kind: "custom", customPiece, opponent: { kind: "bot", level } }, { w, b: `Bot Lv ${level}` }, { customGame, ...timerOptions });
         }
       }
     }
-    nav("/play");
   };
 
   const isVariant = kind === "extreme" || kind === "antichess" || kind === "double-king" || kind === "medusa" || kind === "lava" || kind === "water" || kind === "disappearing";
@@ -167,8 +183,9 @@ export function NewGameScreen() {
 
   return (
     <main className="screen setup-screen">
-      <div className="topbar">
+      <div className="topbar new-game-topbar">
         <Link to="/">&#8592; Home</Link>
+        {hasCurrentGame && <Link to="/play">Return to current game</Link>}
         <Link to="/settings">&#9881; Settings</Link>
       </div>
       <header className="setup-header">
@@ -443,9 +460,21 @@ export function NewGameScreen() {
         <p className="hint">If time runs out, that move is forfeited and the opponent plays.</p>
       </section>}
 
-      <div className="setup-action-bar">
+      <div className={`setup-action-bar${hasCurrentGame ? " has-current-game" : ""}`}>
+        {hasCurrentGame && <Link className="setup-return-game" to="/play">Return to current game</Link>}
         <button className="primary" onClick={start} disabled={kind !== "santa" && !timerValid}>Start game</button>
       </div>
+      {confirmReplace && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="replace-game-title" aria-describedby="replace-game-detail">
+          <div className="modal replace-game-modal">
+            <h2 id="replace-game-title">Start a new game?</h2>
+            <p id="replace-game-detail">Starting a new game will replace your current game.</p>
+            <Link className="setup-return-game" to="/play">Return to current game</Link>
+            <button className="primary" onClick={() => startNewGame(true)}>Start new game</button>
+            <button onClick={() => setConfirmReplace(false)}>Keep editing setup</button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

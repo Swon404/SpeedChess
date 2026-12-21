@@ -1,3 +1,5 @@
+export const CAPTURE_EXPLOSION_MS = 620;
+
 export function slideDurationMs(speed: "normal" | "slow" | "very-slow", isMobile: boolean): number {
   if (isMobile) {
     if (speed === "very-slow") return 850;

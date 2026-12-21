@@ -1,4 +1,4 @@
-import { useGame } from "../GameContext";
+import { describeGameOutcome, useGame } from "../GameContext";
 import { inCheck } from "../engine/rules";
 
 export function Controls() {
@@ -24,45 +24,16 @@ export function Controls() {
       : state.turn === "b" ? players.b
         : state.turn === "r" ? players.r ?? "Red"
           : players.u ?? "Blue";
-  const statusText =
-    result.kind === "ongoing"
-      ? paused
-        ? "⏸ Paused"
-        : checkNow
-          ? `Check — ${currentPlayer} to move`
-          : `${currentPlayer} to move`
-      : mode.kind === "santa" && result.kind === "checkmate"
-      ? `${result.winner === "w" ? players.w : "Santa"} was checkmated and wins Santa Chess!`
-      : result.kind === "checkmate"
-      ? `Checkmate — ${
-          result.winner === "w" ? players.w
-            : result.winner === "b" ? players.b
-              : result.winner === "r" ? players.r ?? "Red"
-                : players.u ?? "Blue"
-        } wins`
-      : result.kind === "antichess"
-      ? `${result.winner === "w" ? "White" : "Black"} wins Antichess`
-      : result.kind === "timeout"
-      ? `Time out in check — ${result.winner === "w" ? "White" : "Black"} wins`
-      : result.kind === "speedrun-complete"
-      ? "Challenge complete!"
-      : result.kind === "speedrun-failed"
-      ? mode.kind === "speedrun" && mode.category.kind === "pawn-army"
-        ? "DNF — no pawns remain"
-        : "Challenge ended"
-      : result.kind === "stalemate"
-      ? "Stalemate"
-      : result.kind === "fifty-move"
-      ? "Draw (50-move rule)"
-      : result.kind === "threefold"
-      ? "Draw (threefold repetition)"
-      : "Draw (insufficient material)";
+  const outcome = describeGameOutcome(mode, result, players);
+  const statusText = outcome
+    ? [outcome.title, outcome.reason].filter(Boolean).join(" - ")
+    : paused ? "Paused" : checkNow ? `Check - ${currentPlayer} to move` : `${currentPlayer} to move`;
 
   const ongoing = result.kind === "ongoing";
 
   return (
     <div className="controls">
-      <div className="status">{statusText}</div>
+      <div className={`status${outcome ? ` result-${outcome.tone}` : ""}`}>{statusText}</div>
       <div className="buttons">
         <button
           onClick={togglePause}

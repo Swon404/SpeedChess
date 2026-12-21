@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialState, parseFEN, type Move } from "../board";
+import { extremeInitialState, initialState, parseFEN, type Move } from "../board";
 import { legalMovesFrom } from "../rules";
 import { describeMoveGrade, evaluateMoveFeedback, summarizeMoveGrades } from "../performance";
 
@@ -65,4 +65,19 @@ describe("performance helpers", () => {
     const feedback = evaluateMoveFeedback(state, move);
     expect(feedback.grade).toBeGreaterThanOrEqual(2);
   });
+});
+
+it("rates an otherwise standard checkmate as a losing move in Santa Chess", () => {
+  const state = parseFEN("8/8/8/8/8/5kq1/8/7K b - - 0 1");
+  const mate = legalMovesFrom(state, { file: 6, rank: 2 }).find((move) => move.to.file === 6 && move.to.rank === 1)!;
+  expect(evaluateMoveFeedback(state, mate, true).grade).toBe(0);
+});
+
+it("produces local move feedback in Extreme Chess", () => {
+  const state = extremeInitialState();
+  const move = legalMovesFrom(state, { file: 4, rank: 1 }).find((candidate) => candidate.to.rank === 5)!;
+  const feedback = evaluateMoveFeedback(state, move);
+  expect(feedback.score).toBeGreaterThanOrEqual(0);
+  expect(feedback.score).toBeLessThanOrEqual(100);
+  expect(feedback.label).toBeTruthy();
 });

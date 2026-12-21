@@ -238,7 +238,7 @@ export function PuzzlesScreen() {
             {alreadySolved && <span className="pill solved">✓ Solved</span>}
             {entry && entry.attempts > 0 && <span className="pill">Tries: {entry.attempts}</span>}
           </div>
-          <Board flipped={puzzle.setup().turn === "b"} />
+          <Board puzzleView flipped={puzzle.setup().turn === "b"} />
           <div className="buttons puzzle-controls">
             <button onClick={prev}>← Previous</button>
             {status === "wrong" && <button className="primary" onClick={retry}>Retry</button>}

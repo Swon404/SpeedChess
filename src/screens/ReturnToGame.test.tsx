@@ -22,10 +22,13 @@ function render(screen: ReactNode): string {
 }
 
 describe("return to current game", () => {
+  beforeEach(() => vi.stubGlobal("localStorage", { getItem: () => null }));
+  afterEach(() => vi.unstubAllGlobals());
   it("does not offer a game before one is started", () => {
     game.hasCurrentGame = false;
     expect(render(<HomeScreen />)).not.toContain("Return to current game");
     expect(render(<SettingsScreen />)).not.toContain("Return to game");
+    expect(render(<NewGameScreen />)).not.toContain("Return to current game");
   });
 
   it("links to the current game from Home and Settings", () => {
@@ -35,6 +38,18 @@ describe("return to current game", () => {
   });
 });
 
+
+describe("new game navigation", () => {
+  beforeEach(() => vi.stubGlobal("localStorage", { getItem: () => null }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("provides a direct return link at the top and sticky bottom when a game exists", () => {
+    game.hasCurrentGame = true;
+    const markup = render(<NewGameScreen />);
+    expect(markup.match(/href="\/play"[^>]*>Return to current game<\/a>/g)).toHaveLength(2);
+    expect(markup).toContain('class="setup-action-bar has-current-game"');
+  });
+});
 
 describe("custom variant setup", () => {
   beforeEach(() => vi.stubGlobal("localStorage", { getItem: () => null }));

@@ -7,6 +7,7 @@ import {
   recordResult,
   saveNewGameSetup,
   saveActiveSession,
+  updateSettings,
   type NewGameSetup,
   type Store
 } from "../storage";
@@ -359,4 +360,16 @@ it.each(["santa", "extreme"] as const)("resumes a custom %s board with its layou
   expect(restored?.customGame).toMatchObject(layout);
   expect(restored?.stack[0].board).toEqual(initial.board);
   expect(restored?.stack[0].variant).toBe(kind === "extreme" ? "extreme" : undefined);
+});
+
+
+it("persists each game toggle both on and off", () => {
+  installStorage();
+  const store = makeStore();
+  const keys = ["sound", "haptics", "autoFlip", "rotateBlackPiecesFixedBoard", "showThreats", "showMoveRatingPopup", "explodeOnCapture"] as const;
+  for (const value of [true, false]) {
+    updateSettings(store, Object.fromEntries(keys.map((key) => [key, value])));
+    const restored = load();
+    for (const key of keys) expect(restored.settings[key]).toBe(value);
+  }
 });

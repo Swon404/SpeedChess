@@ -1,11 +1,13 @@
 import { Link, useNavigate } from "react-router-dom";
 import { TimerPicker } from "../components/TimerPicker";
-import { useGame } from "../GameContext";
+import { triggerHaptics, useGame } from "../GameContext";
+import { playSound } from "../engine/sound";
 
 export function SettingsScreen() {
   const nav = useNavigate();
   const { store, updateSetting, hasCurrentGame } = useGame();
   const s = store.settings;
+  const vibrationSupported = typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
 
   const goBack = () => {
     if (window.history.length > 1) nav(-1);
@@ -92,12 +94,18 @@ export function SettingsScreen() {
 
       <section>
         <h3>Toggles</h3>
-        <label><input type="checkbox" checked={s.sound} onChange={(e) => updateSetting("sound", e.target.checked)} /> Sound effects</label>
-        <label><input type="checkbox" checked={s.haptics} onChange={(e) => updateSetting("haptics", e.target.checked)} /> Vibration feedback (supported devices)</label>
-        <label><input type="checkbox" checked={s.autoFlip} onChange={(e) => updateSetting("autoFlip", e.target.checked)} /> Auto-flip board in 2-player mode</label>
-        <label><input type="checkbox" checked={s.rotateBlackPiecesFixedBoard} onChange={(e) => updateSetting("rotateBlackPiecesFixedBoard", e.target.checked)} /> Rotate black pieces 180° on fixed 2-player board</label>
+        <label><input type="checkbox" checked={s.sound} onChange={(e) => { updateSetting("sound", e.target.checked); if (e.target.checked) playSound("move"); }} /> Sound effects</label>
+        <button type="button" className="pill" disabled={!s.sound} onClick={() => playSound("move", s.sound)}>Test sound</button>
+        <label><input type="checkbox" checked={s.haptics} onChange={(e) => { updateSetting("haptics", e.target.checked); if (e.target.checked) triggerHaptics(true, 45); else triggerHaptics(true, 0); }} /> Vibration feedback</label>
+        <button type="button" className="pill" disabled={!s.haptics || !vibrationSupported} onClick={() => triggerHaptics(s.haptics, [45, 30, 45])}>Test vibration</button>
+        {!vibrationSupported && <p className="hint">Vibration is unavailable in this browser or on this device.</p>}
+        <label><input type="checkbox" checked={s.autoFlip} onChange={(e) => updateSetting("autoFlip", e.target.checked)} /> Auto-flip board in local 2-player games</label>
+        <label><input type="checkbox" checked={s.rotateBlackPiecesFixedBoard} disabled={s.autoFlip} onChange={(e) => updateSetting("rotateBlackPiecesFixedBoard", e.target.checked)} /> Rotate black pieces 180° on fixed local 2-player board</label>
+        {s.autoFlip && <p className="hint">Turn off auto-flip to use fixed-board black-piece rotation.</p>}
+        <p className="hint">Both orientation settings apply only to games with two human players. Bot games always face the human player.</p>
         <label><input type="checkbox" checked={s.showThreats} onChange={(e) => updateSetting("showThreats", e.target.checked)} /> Show threatened pieces</label>
         <label><input type="checkbox" checked={s.showMoveRatingPopup} onChange={(e) => updateSetting("showMoveRatingPopup", e.target.checked)} /> Show move rating popup</label>
+        <p className="hint">Ratings appear after your moves in chess games. Speedruns keep the board clear for timed challenges.</p>
         <label><input type="checkbox" checked={s.explodeOnCapture} onChange={(e) => updateSetting("explodeOnCapture", e.target.checked)} /> 💥 Explode pieces on capture</label>
       </section>
     </main>

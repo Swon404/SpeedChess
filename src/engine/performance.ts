@@ -1,7 +1,7 @@
-import { boardHeight, boardWidth, opposite, type Color, type GameState, type Move } from "./board";
+import { boardHeight, boardWidth, FOUR_PLAYER_ORDER, opposite, type Color, type GameState, type Move } from "./board";
 import { stockfishAnalyzePosition, stockfishMoveFromUci, type StockfishAnalysis } from "./bot/stockfish";
-import { materialScore } from "./bot";
-import { allLegalMoves, gameResult, inCheck, isSquareAttacked, makeMove } from "./rules";
+import { materialScore, santaPositionScore } from "./bot";
+import { allLegalMoves, gameResult, inCheck, isSquareAttacked, makeMove, santaGameResult } from "./rules";
 
 export type MoveGrade = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -191,7 +191,10 @@ export function describeMoveGrade(grade: MoveGrade): Omit<MoveFeedback, "score" 
   return MOVE_FEEDBACK[grade];
 }
 
-export function evaluateMoveFeedback(state: GameState, move: Move): MoveFeedback {
+export function evaluateMoveFeedback(state: GameState, move: Move, reverseWin = false): MoveFeedback {
+  if (reverseWin || state.variant === "antichess" || state.variant === "extreme" || state.variant === "four-player") {
+    return evaluateVariantMoveFeedback(state, move, reverseWin);
+  }
   const color = state.turn;
   const moves = allLegalMoves(state);
   if (moves.length === 0) {
@@ -227,6 +230,48 @@ export function evaluateMoveFeedback(state: GameState, move: Move): MoveFeedback
   const rawLoss = Math.max(0, bestScore - moveScore);
   const loss = Math.max(0, rawLoss - exchangeCredit(state, move));
   return feedbackFromLoss(loss);
+}
+
+// A bounded local coach for modes with different goals or a large branching factor.
+function evaluateVariantMoveFeedback(state: GameState, move: Move, reverseWin: boolean): MoveFeedback {
+  const color = move.color;
+  const reverseMaterial = reverseWin || state.variant === "antichess";
+  const enemies = state.variant === "four-player" ? FOUR_PLAYER_ORDER.filter((enemy) => enemy !== color) : [opposite(color)];
+  const scorePosition = (position: GameState): number => {
+    const result = reverseWin ? santaGameResult(position) : gameResult(position);
+    if (result.kind === "checkmate" || result.kind === "timeout" || result.kind === "antichess") {
+      return result.winner === color ? 1_000_000 : -1_000_000;
+    }
+    if (result.kind !== "ongoing") return 0;
+    if (position.eliminatedColors?.includes(color)) return -1_000_000;
+    let score = reverseWin ? santaPositionScore(position, color) : materialScore(position, color, false) * (reverseMaterial ? -1 : 1);
+    for (let rank = 0; rank < boardHeight(position); rank++) {
+      for (let file = 0; file < boardWidth(position); file++) {
+        const piece = position.board[rank][file];
+        if (piece?.color !== color || (piece.type === "K" && position.variant !== "antichess")) continue;
+        const square = { file, rank };
+        if (!enemies.some((enemy) => isSquareAttacked(position, square, enemy))) continue;
+        const value = pieceValue(piece.type) || 100;
+        score += (reverseMaterial ? 1 : -1) * value * 0.6;
+      }
+    }
+    if (position.variant !== "antichess" && !reverseWin) {
+      score += enemies.filter((enemy) => inCheck(position, enemy)).length * 40;
+      if (inCheck(position, color)) score -= 55;
+    }
+    return score;
+  };
+  const played = scorePosition(makeMove(state, move));
+  if (played >= 1_000_000) return feedbackFromLoss(0);
+  if (played <= -1_000_000) return feedbackFromLoss(1_000_000);
+  const deadline = performance.now() + 120;
+  let best = played;
+  for (const candidate of allLegalMoves(state)) {
+    if (performance.now() >= deadline) break;
+    if (movesMatch(candidate, move)) continue;
+    best = Math.max(best, scorePosition(makeMove(state, candidate)));
+  }
+  return feedbackFromLoss(Math.max(0, best - played));
 }
 
 export async function evaluateMoveFeedbackWithEngine(state: GameState, move: Move): Promise<MoveFeedback> {

@@ -102,7 +102,7 @@ function kingDanger(state: GameState, color: Color): number {
   return score;
 }
 
-function santaPositionScore(state: GameState, me: Color): number {
+export function santaPositionScore(state: GameState, me: Color): number {
   return -materialScore(state, me, false) + kingDanger(state, me) - kingDanger(state, opposite(me));
 }
 

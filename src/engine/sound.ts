@@ -15,6 +15,15 @@ function getCtx(): AudioContext | null {
   return ctx;
 }
 
+/** Unlock Web Audio during a real user interaction. */
+export function unlockSound(enabled = true): void {
+  if (!enabled) return;
+  const audio = getCtx();
+  if (audio && audio.state !== "running" && audio.state !== "closed") {
+    void audio.resume().catch(() => undefined);
+  }
+}
+
 function tone(freq: number, durMs: number, type: OscillatorType = "sine", gain = 0.15, delayMs = 0) {
   const c = getCtx();
   if (!c) return;
@@ -33,6 +42,7 @@ function tone(freq: number, durMs: number, type: OscillatorType = "sine", gain =
 
 export function playSound(name: SoundName, enabled = true) {
   if (!enabled) return;
+  unlockSound();
   try {
     if (name === "move")    { tone(440, 70, "triangle", 0.12); }
     else if (name === "capture") { tone(180, 90, "square",  0.14); tone(110, 120, "sawtooth", 0.08, 30); }
