@@ -2,7 +2,7 @@ import {
   createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState
 } from "react";
 import {
-  Color, CustomPieceDef, GameState, Move, PieceType, Square, cloneState, disappearingInitialState, doubleKingInitialState, extremeInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, waterInitialState, pieceAt, positionKey
+  Color, CustomPieceDef, GameState, Move, PieceType, Square, cloneState, customBoardState, disappearingInitialState, doubleKingInitialState, extremeInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, waterInitialState, pieceAt, positionKey, kingsOf
 } from "./engine/board";
 import {
   forfeitMove, gameResult, inCheck, legalMovesFrom, makeMove, santaGameResult
@@ -114,60 +114,6 @@ function portalInitialState(creator: PieceType, portalMax = 2): GameState {
   return s;
 }
 
-/** Build an initial state from a saved board layout or custom game (white mirrored to black). */
-function customBoardState(layout: SavedBoardLayout | SavedCustomGame): GameState {
-  const width = Math.max(4, Math.min(20, Math.round(layout.width ?? 8)));
-  const height = Math.max(4, Math.min(20, Math.round(layout.height ?? 8)));
-  const editableRanks = Math.floor(height / 2);
-  const empty: (import("./engine/board").Piece | null)[][] =
-    Array.from({ length: height }, () => Array(width).fill(null));
-  const customPieces = "customPieces" in layout && Array.isArray(layout.customPieces)
-    ? Object.fromEntries(layout.customPieces.map((piece) => [piece.id, piece.def]))
-    : undefined;
-  const legacyCustomId = "legacy-x1";
-  for (const square of layout.squares) {
-    const { rank, file, type } = square;
-    if (rank < 0 || rank >= editableRanks || file < 0 || file >= width) continue;
-    if (layout.activeSquares && (
-      !layout.activeSquares[rank]?.[file]
-      || !layout.activeSquares[height - 1 - rank]?.[file]
-    )) continue;
-    const customId =
-      type === "X1"
-        ? (("customPieceId" in square && square.customPieceId) || (("customPieceDef" in layout && layout.customPieceDef) ? legacyCustomId : undefined))
-        : undefined;
-    empty[rank][file] = { type, color: "w", customId };
-    empty[height - 1 - rank][file] = { type, color: "b", customId };
-  }
-  const wKok = empty[0][4]?.type === "K" && empty[0][4]?.color === "w";
-  const bKok = empty[height - 1][4]?.type === "K" && empty[height - 1][4]?.color === "b";
-  const state: GameState = {
-    board: empty,
-    activeSquares: layout.activeSquares?.map((row) => row.slice()),
-    turn: "w",
-    castling: {
-      wK: width >= 8 && wKok && empty[0][width - 1]?.type === "R",
-      wQ: width >= 8 && wKok && empty[0][0]?.type === "R",
-      bK: width >= 8 && bKok && empty[height - 1][width - 1]?.type === "R",
-      bQ: width >= 8 && bKok && empty[height - 1][0]?.type === "R"
-    },
-    enPassant: null,
-    halfmove: 0,
-    fullmove: 1,
-    history: [],
-    forfeits: [],
-    positionKeys: []
-  };
-  if (customPieces && Object.keys(customPieces).length > 0) {
-    state.customPieces = customPieces;
-  } else if ("customPieceDef" in layout && layout.customPieceDef) {
-    state.customPiece = layout.customPieceDef;
-    state.customPieces = { [legacyCustomId]: layout.customPieceDef };
-  }
-  state.positionKeys.push(positionKey(state));
-  return state;
-}
-
 /** Swap all instances of `replaces` on the board to X1 and attach the def. */
 function withCustomPiece(state: GameState, def: CustomPieceDef, replaces: PieceType): GameState {
   const ns = cloneState(state);
@@ -217,7 +163,7 @@ interface GameCtx {
   lastMoveReplayNonce: number;
   replayLastMove(): void;
   undo(): void;
-  newGame(mode: Mode, players?: Partial<Players>, opts?: NewGameOptions): void;
+  newGame(mode: Mode, players?: Partial<Players>, opts?: NewGameOptions): boolean;
   newSpeedrun(category: SpeedrunCategory, playerName?: string): void;
   forfeit(): void;
 
@@ -972,13 +918,25 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [mode, state.history, syncMoveGradesFromCache]);
 
   const newGame = useCallback((m: Mode, p?: Partial<Players>, opts?: NewGameOptions) => {
+    const suppliedLayout = opts?.customGame ?? opts?.boardLayout;
+    const customBase = suppliedLayout ? customBoardState(suppliedLayout, m.kind === "extreme" ? "extreme" : undefined) : null;
+    if (customBase && (m.kind === "extreme" || m.kind === "santa")) {
+      if (kingsOf(customBase, "w").length !== 1 || kingsOf(customBase, "b").length !== 1) {
+        window.alert("This board needs exactly one king on each side.");
+        return false;
+      }
+      if (inCheck(customBase, "b")) {
+        window.alert("Black starts in check on this board. Move the pieces or kings in Board Designer so Black can start safely when White moves first.");
+        return false;
+      }
+    }
     if (
       result.kind === "ongoing" &&
       state.history.length > 0 &&
       typeof window !== "undefined" &&
       !window.confirm("Start a new game? Your current game will be replaced.")
     ) {
-      return;
+      return false;
     }
     clearActiveSession();
     setHasCurrentGame(true);
@@ -1007,16 +965,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
     // Build initial board state
     let base: GameState;
-    if (opts?.customGame) {
-      base = customBoardState(opts.customGame);
-      if (m.kind === "portal") {
-        base.portals = { w: [], b: [], max: m.portalMax ?? 2 };
-        base.portalCreators = { w: m.creator, b: m.creator };
-        base.portalAdjacencyRule = false;
-      }
-    } else if (opts?.boardLayout) {
-      base = customBoardState(opts.boardLayout);
-      // Portal mode with custom layout: add portal fields
+    if (customBase) {
+      base = customBase;
       if (m.kind === "portal") {
         base.portals = { w: [], b: [], max: m.portalMax ?? 2 };
         base.portalCreators = { w: m.creator, b: m.creator };
@@ -1064,6 +1014,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     // instead of the stale closure-captured one.
     const t = m.kind === "santa" ? 0 : opts?.timerSeconds ?? storeRef.current.settings.timerSeconds;
     setTimeLeft(t > 0 ? t : Infinity);
+    return true;
   }, [activeProfile, result.kind, state.history.length]);
 
   const forfeit = useCallback(() => {

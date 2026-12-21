@@ -113,7 +113,11 @@ function slidingMoves(state: GameState, from: Square, dirs: Dir[], piece: Piece)
   const out: Move[] = [];
   for (const d of dirs) {
     let cur = add(from, d);
-    while (inBounds(cur, state)) {
+    while (inBounds(cur, state.variant === "extreme" ? state.board : state)) {
+      if (!inBounds(cur, state)) {
+        cur = add(cur, d);
+        continue;
+      }
       if (isStoneSquare(state, cur)) break;
       if (isRemovedSquare(state, cur)) {
         if (!state.passRemovedSquares) break;
@@ -190,7 +194,8 @@ function pawnMoves(state: GameState, from: Square, piece: Piece): Move[] {
   const promoRank = piece.color === "w" ? height - 1 : 0;
   const oneStep = { file: from.file, rank: from.rank + dir };
   if (state.variant === "extreme") {
-    const distance = from.rank === startRank ? 4 : 1;
+    const moved = state.history.some((move) => move.piece === "P" && move.color === piece.color && sqEq(move.to, from));
+    const distance = moved ? 1 : 4;
     for (let step = 1; step <= distance; step++) {
       const to = { file: from.file, rank: from.rank + step * dir };
       if (inBounds(to, state) && !pieceAt(state, to)) pushPawn(out, from, to, piece, promoRank);
@@ -200,7 +205,7 @@ function pawnMoves(state: GameState, from: Square, piece: Piece): Move[] {
     if (from.rank === startRank) {
       const twoStep = { file: from.file, rank: from.rank + 2 * dir };
       if (inBounds(twoStep, state) && !isStoneSquare(state, twoStep) && !isRemovedSquare(state, twoStep) && !pieceAt(state, twoStep)) {
-        out.push({ from, to: twoStep, piece: "P", color: piece.color });
+        pushPawn(out, from, twoStep, piece, promoRank, undefined, state.variant === "antichess");
       }
 
     }
@@ -399,7 +404,11 @@ export function isSquareAttacked(state: GameState, sq: Square, by: Color): boole
   // Sliders
   for (const d of BISHOP_DIRS) {
     let cur = add(sq, d);
-    while (inBounds(cur, state)) {
+    while (inBounds(cur, state.variant === "extreme" ? state.board : state)) {
+      if (!inBounds(cur, state)) {
+        cur = add(cur, d);
+        continue;
+      }
       if (isStoneSquare(state, cur)) break;
       if (isRemovedSquare(state, cur)) {
         if (!state.passRemovedSquares) break;
@@ -416,7 +425,11 @@ export function isSquareAttacked(state: GameState, sq: Square, by: Color): boole
   }
   for (const d of ROOK_DIRS) {
     let cur = add(sq, d);
-    while (inBounds(cur, state)) {
+    while (inBounds(cur, state.variant === "extreme" ? state.board : state)) {
+      if (!inBounds(cur, state)) {
+        cur = add(cur, d);
+        continue;
+      }
       if (isStoneSquare(state, cur)) break;
       if (isRemovedSquare(state, cur)) {
         if (!state.passRemovedSquares) break;
@@ -617,7 +630,7 @@ export function makeMove(state: GameState, move: Move, resolveDoubleKing = true)
 
   // En passant target
   ns.enPassant = null;
-  if (piece.type === "P" && Math.abs(move.to.rank - move.from.rank) === 2
+  if (piece.type === "P" && !move.promotion && Math.abs(move.to.rank - move.from.rank) === 2
     && (state.variant !== "extreme" || !pieceAt(state, { file: move.from.file, rank: (move.from.rank + move.to.rank) / 2 }))) {
     ns.enPassant = {
       file: move.from.file,
@@ -835,7 +848,7 @@ export type GameResult =
   | { kind: "threefold" }
   | { kind: "insufficient" };
 
-export function gameResult(state: GameState): GameResult {
+export function gameResult(state: GameState, legalMoves?: Move[]): GameResult {
   if (state.timedOutWinner) return { kind: "timeout", winner: state.timedOutWinner };
   if (state.variant === "antichess") {
     const remaining = state.board
@@ -870,7 +883,7 @@ export function gameResult(state: GameState): GameResult {
     if (kingsOf(state, "w").length === 0) return { kind: "checkmate", winner: "b" };
     if (kingsOf(state, "b").length === 0) return { kind: "checkmate", winner: "w" };
   }
-  const moves = allLegalMoves(state);
+  const moves = legalMoves ?? allLegalMoves(state);
   if (moves.length === 0) {
     if (inCheck(state, state.turn)) return { kind: "checkmate", winner: opposite(state.turn) };
     return { kind: "stalemate" };
@@ -883,8 +896,8 @@ export function gameResult(state: GameState): GameResult {
 }
 
 /** Santa Chess uses ordinary legal moves, but the checkmated player wins. */
-export function santaGameResult(state: GameState): GameResult {
-  const result = gameResult(state);
+export function santaGameResult(state: GameState, legalMoves?: Move[]): GameResult {
+  const result = gameResult(state, legalMoves);
   if (result.kind === "checkmate") return { kind: "checkmate", winner: opposite(result.winner) };
   return result;
 }

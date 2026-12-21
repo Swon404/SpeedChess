@@ -10,7 +10,7 @@ import {
   type NewGameSetup,
   type Store
 } from "../storage";
-import { disappearingInitialState, extremeInitialState, fourPlayerInitialState, initialState, medusaInitialState } from "../board";
+import { customBoardState, disappearingInitialState, extremeInitialState, fourPlayerInitialState, initialState, medusaInitialState } from "../board";
 
 import { legalMovesFrom, makeMove } from "../rules";
 
@@ -343,4 +343,20 @@ it("restores an Extreme Chess setup and active game", () => {
   expect(restored?.mode).toEqual({ kind: "extreme", level: 8, opponent: "bot" });
   expect(restored?.stack[0].variant).toBe("extreme");
   expect(legalMovesFrom(restored!.stack[0], { file: 3, rank: 1 })).toHaveLength(4);
+});
+
+
+it.each(["santa", "extreme"] as const)("resumes a custom %s board with its layout and rules", (kind) => {
+  installStorage();
+  const layout = { id: "larger", name: "Larger board", width: 10, height: 10, squares: [
+    { file: 4, rank: 0, type: "K" as const }, { file: 0, rank: 0, type: "R" as const }
+  ] };
+  const initial = customBoardState(layout, kind === "extreme" ? "extreme" : undefined);
+  const mode = kind === "extreme" ? { kind, level: 5, opponent: "bot" as const } : { kind, level: 1 };
+  saveActiveSession({ mode, players: { w: "Player", b: "Bot" }, stack: [initial], customGame: layout, timeLeft: null, savedAt: 1 });
+  const restored = loadActiveSession();
+  expect(restored?.mode).toEqual(mode);
+  expect(restored?.customGame).toMatchObject(layout);
+  expect(restored?.stack[0].board).toEqual(initial.board);
+  expect(restored?.stack[0].variant).toBe(kind === "extreme" ? "extreme" : undefined);
 });

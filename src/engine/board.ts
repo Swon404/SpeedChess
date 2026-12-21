@@ -1,3 +1,5 @@
+import type { SavedBoardLayout, SavedCustomGame } from "./storage";
+
 // Core types for the chess engine.
 // Board is an 8x8 array indexed [rank 0..7][file 0..7] where rank 0 is white's back rank.
 
@@ -256,13 +258,66 @@ export function initialState(): GameState {
   return state;
 }
 
-export function extremeInitialState(): GameState {
-  const state = initialState();
+export function extremeInitialState(state = initialState()): GameState {
   state.variant = "extreme";
   // The king can already leap two squares, so this mode has no castling.
   state.castling = { wK: false, wQ: false, bK: false, bQ: false };
   state.positionKeys = [positionKey(state)];
   return state;
+}
+
+/** Build an initial state from a saved board layout or custom game (white mirrored to black). */
+export function customBoardState(layout: SavedBoardLayout | SavedCustomGame, variant?: "extreme"): GameState {
+  const width = Math.max(4, Math.min(20, Math.round(layout.width ?? 8)));
+  const height = Math.max(4, Math.min(20, Math.round(layout.height ?? 8)));
+  const editableRanks = Math.floor(height / 2);
+  const empty: (Piece | null)[][] =
+    Array.from({ length: height }, () => Array(width).fill(null));
+  const customPieces = "customPieces" in layout && Array.isArray(layout.customPieces)
+    ? Object.fromEntries(layout.customPieces.map((piece) => [piece.id, piece.def]))
+    : undefined;
+  const legacyCustomId = "legacy-x1";
+  for (const square of layout.squares) {
+    const { rank, file, type } = square;
+    if (rank < 0 || rank >= editableRanks || file < 0 || file >= width) continue;
+    if (layout.activeSquares && (
+      !layout.activeSquares[rank]?.[file]
+      || !layout.activeSquares[height - 1 - rank]?.[file]
+    )) continue;
+    const customId =
+      type === "X1"
+        ? (("customPieceId" in square && square.customPieceId) || (("customPieceDef" in layout && layout.customPieceDef) ? legacyCustomId : undefined))
+        : undefined;
+    empty[rank][file] = { type, color: "w", customId };
+    empty[height - 1 - rank][file] = { type, color: "b", customId };
+  }
+  const wKok = empty[0][4]?.type === "K" && empty[0][4]?.color === "w";
+  const bKok = empty[height - 1][4]?.type === "K" && empty[height - 1][4]?.color === "b";
+  const state: GameState = {
+    board: empty,
+    activeSquares: layout.activeSquares?.map((row) => row.slice()),
+    turn: "w",
+    castling: {
+      wK: width >= 8 && wKok && empty[0][width - 1]?.type === "R",
+      wQ: width >= 8 && wKok && empty[0][0]?.type === "R",
+      bK: width >= 8 && bKok && empty[height - 1][width - 1]?.type === "R",
+      bQ: width >= 8 && bKok && empty[height - 1][0]?.type === "R"
+    },
+    enPassant: null,
+    halfmove: 0,
+    fullmove: 1,
+    history: [],
+    forfeits: [],
+    positionKeys: []
+  };
+  if (customPieces && Object.keys(customPieces).length > 0) {
+    state.customPieces = customPieces;
+  } else if ("customPieceDef" in layout && layout.customPieceDef) {
+    state.customPiece = layout.customPieceDef;
+    state.customPieces = { [legacyCustomId]: layout.customPieceDef };
+  }
+  state.positionKeys.push(positionKey(state));
+  return variant === "extreme" ? extremeInitialState(state) : state;
 }
 
 export function doubleKingInitialState(): GameState {

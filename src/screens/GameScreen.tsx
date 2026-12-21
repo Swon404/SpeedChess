@@ -41,9 +41,9 @@ export function GameScreen() {
   );
   const coachLabel =
     mode.kind === "extreme"
-      ? "Extreme Chess"
+      ? `Extreme Chess${activeCustomGame ? ` - ${activeCustomGame.name}` : ""}`
       : mode.kind === "santa"
-      ? `🎅 Santa Chess - Level ${mode.level}`
+      ? `🎅 Santa Chess - Level ${mode.level}${activeCustomGame ? ` - ${activeCustomGame.name}` : ""}`
       : mode.kind === "four-player"
       ? "Four-player"
       : mode.kind === "speedrun"
@@ -146,7 +146,9 @@ export function GameScreen() {
     <div className="screen game">
       <div className="topbar">
         <Link to="/">← Home</Link>
-        <Link to="/new" state={activeCustomGame ? { customGame: activeCustomGame } : undefined}>New game</Link>
+        <Link to="/new" state={mode.kind === "santa" || mode.kind === "extreme"
+          ? { customGame: activeCustomGame, modeKind: mode.kind }
+          : activeCustomGame ? { customGame: activeCustomGame } : undefined}>New game</Link>
         <Link to="/settings">⚙ Settings</Link>
       </div>
       {mode.kind !== "speedrun" && <Clock />}

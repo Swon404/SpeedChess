@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { chooseBotMove } from "../bot";
-import { disappearingInitialState, doubleKingInitialState, extremeInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, parseFEN, waterInitialState } from "../board";
+import { customBoardState, disappearingInitialState, doubleKingInitialState, extremeInitialState, fourPlayerInitialState, initialState, lavaInitialState, medusaInitialState, parseFEN, waterInitialState } from "../board";
 import { allLegalMoves, forfeitMove, gameResult, inCheck, isSquareAttacked, legalMovesFrom, makeMove, santaGameResult } from "../rules";
 
 function perft(state: ReturnType<typeof initialState>, depth: number): number {
@@ -588,5 +588,57 @@ describe("Extreme Chess", () => {
     const move = await chooseBotMove(state, 20, { seed: 1, allowExternal: false });
     expect(allLegalMoves(state)).toContainEqual(move);
     expect(inCheck(makeMove(state, move!), "w")).toBe(false);
+  });
+});
+
+
+describe("Custom boards for Santa and Extreme Chess", () => {
+  const activeSquares = Array.from({ length: 10 }, () => Array(10).fill(true));
+  activeSquares[1][0] = false;
+  activeSquares[8][0] = false;
+  const layout = {
+    id: "custom-variant", name: "Wide shaped board", width: 10, height: 10, activeSquares,
+    squares: [
+      { file: 4, rank: 0, type: "K" as const },
+      { file: 0, rank: 0, type: "R" as const },
+      { file: 2, rank: 2, type: "P" as const },
+      { file: 6, rank: 0, type: "X1" as const, customPieceId: "camel" }
+    ],
+    customPieces: [{ id: "camel", name: "Camel", def: {
+      animal: "camel" as const, label: "Camel", stepDirs: [], slideDirs: [], leapPatterns: [[1, 2]] as [number, number][], maxRange: 1
+    } }]
+  };
+
+  it("keeps the selected board size, shape, and custom pieces in both modes", () => {
+    const santa = customBoardState(layout);
+    const extreme = customBoardState(layout, "extreme");
+    for (const state of [santa, extreme]) {
+      expect(state.board).toHaveLength(10);
+      expect(state.board[0]).toHaveLength(10);
+      expect(state.activeSquares?.[1][0]).toBe(false);
+      expect(state.customPieces?.camel.label).toBe("Camel");
+      expect(state.board[9][6]?.customId).toBe("camel");
+      expect(inCheck(state, "b")).toBe(false);
+      expect(legalMovesFrom(state, { file: 6, rank: 0 })).toContainEqual(expect.objectContaining({ to: { file: 7, rank: 2 } }));
+    }
+    expect(santaGameResult(santa).kind).toBe("ongoing");
+    expect(extreme.variant).toBe("extreme");
+    expect(Object.values(extreme.castling)).toEqual([false, false, false, false]);
+  });
+
+  it("applies Extreme jumping to shaped boards and lets custom-placed pawns use their first jump", () => {
+    const state = customBoardState(layout, "extreme");
+    const rookMoves = legalMovesFrom(state, { file: 0, rank: 0 });
+    expect(rookMoves).not.toContainEqual(expect.objectContaining({ to: { file: 0, rank: 1 } }));
+    expect(rookMoves).toContainEqual(expect.objectContaining({ to: { file: 0, rank: 3 } }));
+    expect(isSquareAttacked(state, { file: 0, rank: 3 }, "w")).toBe(true);
+    const pawn = legalMovesFrom(state, { file: 2, rank: 2 }).find((move) => move.to.rank === 6)!;
+    expect(pawn).toBeDefined();
+    const next = makeMove(state, pawn);
+    expect(legalMovesFrom({ ...next, turn: "w" }, { file: 2, rank: 6 })).toEqual([]);
+    const shortJump = legalMovesFrom(state, { file: 2, rank: 2 }).find((move) => move.to.rank === 3)!;
+    const afterShort = makeMove(state, shortJump);
+    expect(legalMovesFrom({ ...afterShort, turn: "w" }, { file: 2, rank: 3 }).map((move) => move.to.rank)).toEqual([4]);
+    expect(legalMovesFrom(customBoardState(layout), { file: 2, rank: 2 }).map((move) => move.to.rank)).toEqual([3]);
   });
 });

@@ -107,8 +107,7 @@ function santaPositionScore(state: GameState, me: Color): number {
 }
 
 // On easy levels Santa often forgets his own goal and attacks the player's king.
-function helpfulSantaScore(state: GameState, me: Color): number {
-  const result = santaGameResult(state);
+function helpfulSantaScore(state: GameState, me: Color, result: ReturnType<typeof santaGameResult>): number {
   if (result.kind === "checkmate") return result.winner === me ? -100000 : 100000;
   if (result.kind !== "ongoing") return -5000;
   let activity = 0;
@@ -132,13 +131,14 @@ function helpfulSantaScore(state: GameState, me: Color): number {
 
 function santaSearch(state: GameState, depth: number, alpha: number, beta: number, me: Color, deadline: number): number {
   if (performance.now() >= deadline) return 0;
-  const result = santaGameResult(state);
+  const moves = allLegalMoves(state);
+  const result = santaGameResult(state, moves);
   if (result.kind === "checkmate") return result.winner === me ? 100000 + depth : -100000 - depth;
   if (result.kind !== "ongoing") return 0;
   if (depth === 0) return santaPositionScore(state, me);
   const maximizing = state.turn === me;
   let best = maximizing ? -Infinity : Infinity;
-  for (const move of allLegalMoves(state)) {
+  for (const move of moves) {
     const score = santaSearch(makeMove(state, move), depth - 1, alpha, beta, me, deadline);
     if (maximizing) {
       best = Math.max(best, score);
@@ -154,22 +154,28 @@ function santaSearch(state: GameState, depth: number, alpha: number, beta: numbe
 
 function chooseSantaMove(state: GameState, moves: Move[], level: number, rng: () => number): Move {
   const me = state.turn;
-  const candidates = moves.map((move) => {
+  const largeBoard = boardWidth(state) * boardHeight(state) > 100;
+  const candidates: { move: Move; next: GameState; score: number; helpfulScore: number }[] = [];
+  const candidateDeadline = performance.now() + (largeBoard ? 350 : 700);
+  for (const move of largeBoard ? orderCaptures(state, moves) : moves) {
+    if (candidates.length > 0 && performance.now() >= candidateDeadline) break;
     const next = makeMove(state, move);
-    const result = santaGameResult(next);
+    const replies = allLegalMoves(next);
+    const result = santaGameResult(next, replies);
     const giftValue = result.kind === "ongoing"
-      ? Math.max(0, ...allLegalMoves(next).map((reply) => reply.captured ? (VALUES[reply.captured] ?? 0) : 0))
+      ? Math.max(0, ...replies.map((reply) => reply.captured ? (VALUES[reply.captured] ?? 0) : 0))
       : 0;
     const score = result.kind === "checkmate" ? (result.winner === me ? 100000 : -100000)
       : result.kind !== "ongoing" ? 0 : santaPositionScore(next, me) + giftValue * 0.25;
-    return { move, next, score };
-  }).sort((a, b) => b.score - a.score);
+    candidates.push({ move, next, score, helpfulScore: level <= 2 ? helpfulSantaScore(next, me, result) : 0 });
+  }
+  candidates.sort((a, b) => b.score - a.score);
   if (level <= 2) {
     // Level 1 consistently helps the player lose. Level 2 alternates between
     // real attacks and Santa's usual attempts to give away presents.
     const helpful = candidates.map((candidate) => ({
       move: candidate.move,
-      score: helpfulSantaScore(candidate.next, me)
+      score: candidate.helpfulScore
     })).sort((a, b) => b.score - a.score);
     if (helpful[0].score >= 100000 || level === 1 || rng() < 0.65) return helpful[0].move;
     return candidates[0].move;

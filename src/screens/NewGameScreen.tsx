@@ -11,8 +11,13 @@ export function NewGameScreen() {
   const { newGame, store, updateSetting, addProfile, setActiveProfile, activeProfile } = useGame();
 
   const [savedSetup] = useState(loadNewGameSetup);
-  const [designerGame] = useState(() => (location.state as { customGame?: SavedCustomGame } | null)?.customGame);
-  const [kind, setKind] = useState<NewGameKind>(designerGame ? "custom" : savedSetup.kind ?? "bot");
+  const incoming = location.state as { customGame?: SavedCustomGame | null; modeKind?: "santa" | "extreme" } | null;
+  const [designerGame] = useState(() => incoming?.customGame);
+  const [kind, setKind] = useState<NewGameKind>(() => {
+    if (incoming?.modeKind) return incoming.modeKind;
+    if (designerGame && savedSetup.kind !== "santa" && savedSetup.kind !== "extreme") return "custom";
+    return savedSetup.kind ?? "bot";
+  });
   const [level, setLevel] = useState<number>(savedSetup.level ?? 1);
   const [timer, setTimer] = useState<number>(savedSetup.timer ?? store.settings.timerSeconds);
   const [timerValid, setTimerValid] = useState(true);
@@ -29,10 +34,17 @@ export function NewGameScreen() {
   const [portalOpponentKind, setPortalOpponentKind] = useState<"two-player" | "bot">(savedSetup.portalOpponentKind ?? store.settings.portalOpponentDefault);
   const [portalMax, setPortalMax] = useState<1 | 2 | 3>(savedSetup.portalMax ?? store.settings.portalMaxDefault);
 
-  // Custom Game sub-options
+  // Custom Game sub-options, including boards saved in previous app versions.
+  const savedBoards: SavedCustomGame[] = [
+    ...store.settings.savedCustomGames,
+    ...store.settings.savedBoardLayouts.filter((layout) => !store.settings.savedCustomGames.some((game) => game.id === layout.id))
+  ];
   const [customGame, setCustomGame] = useState<SavedCustomGame | null>(
-    () => designerGame ?? store.settings.savedCustomGames.find((game) => game.id === savedSetup.customGameId) ?? null
+    () => incoming && "customGame" in incoming ? incoming.customGame ?? null
+      : savedBoards.find((game) => game.id === savedSetup.customGameId) ?? null
   );
+  const variantBoards = customGame && !savedBoards.some((game) => game.id === customGame.id)
+    ? [...savedBoards, customGame] : savedBoards;
   const [customOpponent, setCustomOpponent] = useState<"two-player" | "bot">(savedSetup.customOpponent ?? "bot");
 
   useEffect(() => {
@@ -86,9 +98,9 @@ export function NewGameScreen() {
     } else if (kind === "bot") {
       newGame({ kind: "bot", level }, { w, b: `Bot Lv ${level}` }, timerOptions);
     } else if (kind === "santa") {
-      newGame({ kind: "santa", level: Math.min(level, 5) }, { w, b: "Santa" });
+      if (!newGame({ kind: "santa", level: Math.min(level, 5) }, { w, b: "Santa" }, { customGame })) return;
     } else if (kind === "extreme") {
-      newGame({ kind: "extreme", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
+      if (!newGame({ kind: "extreme", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, { ...timerOptions, customGame })) return;
     } else if (kind === "antichess") {
       newGame({ kind: "antichess", level, opponent: variantOpponent }, { w, b: variantOpponent === "bot" ? `Bot Lv ${level}` : ensureProfile(blackName || "Player 2") }, timerOptions);
     } else if (kind === "double-king") {
@@ -197,6 +209,21 @@ export function NewGameScreen() {
         </div>
       </fieldset>
 
+      {(kind === "santa" || kind === "extreme") && (
+        <fieldset className="setup-section">
+          <legend>Board</legend>
+          <div className="difficulty">
+            <button className={customGame ? "pill" : "pill active"} onClick={() => setCustomGame(null)}>Standard board (8?8)</button>
+            {variantBoards.map((board) => (
+              <button key={board.id} className={customGame?.id === board.id ? "pill active" : "pill"} onClick={() => setCustomGame(board)}>
+                {board.name} ({board.width ?? 8}?{board.height ?? 8})
+              </button>
+            ))}
+          </div>
+          <p className="hint">Choose a saved board or design a new one. Custom pieces keep their designed moves.</p>
+          <Link to="/board-designer" className="pill">&#9998; Design board</Link>
+        </fieldset>
+      )}
       {kind === "extreme" && (
         <section className="setup-section">
           <h3>Extreme movement</h3>

@@ -14,7 +14,8 @@ export function Controls() {
     paused,
     togglePause,
     replayLastMove,
-    players
+    players,
+    activeCustomGame
   } = useGame();
   const speedrun = mode.kind === "speedrun";
   const checkNow = result.kind === "ongoing" && state.variant !== "antichess" && inCheck(state, state.turn);
@@ -85,7 +86,7 @@ export function Controls() {
           ↺ Replay
         </button>
         <button onClick={() => undo()} disabled={state.history.length === 0 || speedrun}>Undo</button>
-        {!speedrun && <button onClick={() => newGame(mode)}>New Game</button>}
+        {!speedrun && <button onClick={() => newGame(mode, players, activeCustomGame ? { customGame: activeCustomGame } : undefined)}>New Game</button>}
       </div>
     </div>
   );
